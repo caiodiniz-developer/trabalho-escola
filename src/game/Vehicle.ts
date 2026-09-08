@@ -447,12 +447,23 @@ export class Veiculo {
   }
 
   dispose() {
+    // devolve o .glb ao cache: ele pertence ao carregador, não a este veículo
+    if (this.modeloRaiz) {
+      this.modeloRaiz.removeFromParent();
+      this.modeloRaiz = null;
+    }
     this.raiz.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.material && !Array.isArray(m.material)) {
         const mat = m.material as THREE.Material;
         // só descarta materiais exclusivos deste veículo
-        if (mat !== cacheMat?.pneu && mat !== cacheMat?.aro && mat !== cacheMat?.vidro && mat !== cacheMat?.cromo) {
+        if (
+          !mat.userData.compartilhado &&
+          mat !== cacheMat?.pneu &&
+          mat !== cacheMat?.aro &&
+          mat !== cacheMat?.vidro &&
+          mat !== cacheMat?.cromo
+        ) {
           mat.dispose();
         }
       }

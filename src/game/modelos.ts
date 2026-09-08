@@ -43,11 +43,16 @@ export function carregarModelo(nome: NomeModelo): Promise<THREE.Group> {
           if (!m.isMesh) return;
           m.castShadow = true;
           m.receiveShadow = true;
+          // o modelo fica em cache e é reaproveitado entre missões: marcar
+          // geometria e material impede que o dispose de uma cena os destrua
+          m.geometry.userData.compartilhado = true;
           // os modelos do Sketchfab vêm com dupla face por precaução: fechar
           // isso corta metade do trabalho do rasterizador sem mudar nada visível
           const mat = m.material as THREE.Material | THREE.Material[];
           for (const x of Array.isArray(mat) ? mat : [mat]) {
-            if (x) x.side = THREE.FrontSide;
+            if (!x) continue;
+            x.side = THREE.FrontSide;
+            x.userData.compartilhado = true;
           }
         });
         resolve(raiz);
@@ -118,6 +123,7 @@ export function instanciar(raiz: THREE.Object3D, matrizes: THREE.Matrix4[]): THR
     const geo = m.geometry.clone();
     geo.applyMatrix4(local);
 
+    geo.userData.compartilhado = false; // a geometria aqui é clone, pode ser descartada
     const inst = new THREE.InstancedMesh(geo, materiais[0], matrizes.length);
     inst.castShadow = true;
     inst.receiveShadow = true;

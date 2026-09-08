@@ -1023,10 +1023,12 @@ export class ChaseGame {
     this.ambientes.forEach((a) => a.veiculo.dispose());
     this.scene?.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
+      // o que veio dos .glb em cache é reaproveitado pela próxima missão
+      if (m.geometry && !m.geometry.userData.compartilhado) m.geometry.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
+      for (const x of Array.isArray(mat) ? mat : [mat]) {
+        if (x && !x.userData.compartilhado) x.dispose();
+      }
     });
     this.cidade?.materiais.forEach((m) => m.dispose());
     this.composer?.dispose?.();

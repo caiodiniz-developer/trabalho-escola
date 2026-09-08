@@ -66,7 +66,7 @@ export const ROTEIRO = {
 };
 
 /** Duração simulada padrão de um deslocamento fictício. */
-export const DURACAO_DESLOCAMENTO = 150;
+export const DURACAO_DESLOCAMENTO = 70;
 
 export type DispatchPhase =
   | 'idle'
@@ -268,6 +268,8 @@ export interface SimState {
   ouvirComunicacao: () => void;
   /** interno — conduz as quatro barras de processamento fictício */
   _rodarAnalise: () => void;
+  /** corta a chamada e a análise e cai direto na verificação */
+  pularParaVerificacao: () => void;
   /** conclui uma das três verificações exigidas antes do acionamento */
   concluirMinijogo: (indice: number) => void;
   encerrarAnalise: () => void;
@@ -332,8 +334,15 @@ const limparAgenda = () => {
   timers.forEach((t) => window.clearTimeout(t));
   timers = [];
 };
-/** Encurta as pausas quando o modo demonstração está ativo. */
-const tempo = (ms: number) => (useSim.getState().demo ? Math.round(ms * 0.5) : ms);
+/**
+ * A parte interessante do trabalho são os minijogos, então a narrativa corre
+ * num ritmo mais apertado: todas as pausas passam por aqui.
+ */
+const RITMO = 0.5;
+const tempo = (ms: number) => Math.round(ms * (useSim.getState().demo ? RITMO * 0.6 : RITMO));
+
+/** Velocidade do relógio da transcrição — a chamada não pode arrastar. */
+const VELOCIDADE_CHAMADA = 2.2;
 
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 
@@ -541,7 +550,7 @@ export const useSim = create<SimState>((set, get) => ({
     const comm = st.comms.find((c) => c.incidenteId === inc.id) ?? st.comms.find((c) => c.canalId === inc.canalId);
     if (!comm) return;
 
-    audio.rate = st.demo ? 1.5 : 1.08;
+    audio.rate = st.demo ? 1.6 : 1.32;
     st.playComm(comm.id);
     set({ fluxo: { ...st.fluxo, etapa: 'transcricao' } });
     st.pushFeed(`REPRODUZINDO COMUNICAÇÃO SIMULADA — ${inc.id}`, 'comm');
@@ -556,7 +565,7 @@ export const useSim = create<SimState>((set, get) => ({
       const s = get();
       if (s.fluxo.etapa !== 'processando') return;
       set({ fluxo: { ...s.fluxo, etapaAnalise, progressoAnalise: 0 } });
-      const dur = tempo(950);
+      const dur = tempo(760);
       const t0 = performance.now();
       const anima = () => {
         const s2 = get();
@@ -585,6 +594,37 @@ export const useSim = create<SimState>((set, get) => ({
       requestAnimationFrame(anima);
     };
     passo();
+  },
+
+  pularParaVerificacao: () => {
+    const st = get();
+    const inc = st.incidents.find((i) => i.id === st.fluxo.incidentId);
+    if (!inc) return;
+    const etapa = st.fluxo.etapa;
+    if (etapa !== 'comunicacao' && etapa !== 'transcricao' && etapa !== 'processando' && etapa !== 'resultado') return;
+
+    limparAgenda();
+    st.stopComm();
+
+    // a análise fica com o resultado final que a chamada teria produzido
+    const tr = st.playback ? TRANSCRIPT_BY_ID[st.playback.transcriptId] : null;
+    const termos: string[] = [];
+    if (tr) for (const l of tr.linhas) for (const d of l.destaque ?? []) if (!termos.includes(d)) termos.push(d);
+
+    set({
+      analysis: {
+        palavrasChave: inc.palavrasChave ?? 62,
+        confianca: inc.confianca ?? 70,
+        contexto: 'POSSÍVEL OCORRÊNCIA',
+        atencao: inc.nivelAtencao ?? 'ALTO',
+        processando: false,
+        status: 'EVENTO ENCAMINHADO PARA ANÁLISE',
+        termos: termos.length ? termos : st.analysis.termos,
+      },
+      fluxo: { ...st.fluxo, etapa: 'verificacao', etapaAnalise: ETAPAS_ANALISE.length, progressoAnalise: 100 },
+    });
+    st.pushFeed('ANÁLISE ADIANTADA PELO OPERADOR', 'info');
+    if (st.sound) audio.detect();
   },
 
   concluirMinijogo: (indice) => {
@@ -920,7 +960,7 @@ export const useSim = create<SimState>((set, get) => ({
 
     const rota = routeBetween(CITY, agente.pos, inc.pos);
     const km = rotaEmKm(rota);
-    const duracao = Math.max(80, Math.min(240, routeLength(rota) * 0.14));
+    const duracao = Math.max(42, Math.min(110, routeLength(rota) * 0.07));
 
     set({
       dispatch: { ...st.dispatch, phase: 'confirmado' },
@@ -1031,7 +1071,7 @@ export const useSim = create<SimState>((set, get) => ({
     /* ---------- comunicação fictícia em reprodução ---------- */
     if (playback?.playing) {
       const tr = TRANSCRIPT_BY_ID[playback.transcriptId];
-      const elapsed = playback.elapsed + dtReal * (st.demo ? 1.8 : 1);
+      const elapsed = playback.elapsed + dtReal * (st.demo ? VELOCIDADE_CHAMADA * 1.5 : VELOCIDADE_CHAMADA);
       let lineIndex = -1;
       for (let i = 0; i < tr.linhas.length; i++) if (elapsed >= tr.linhas[i].t) lineIndex = i;
 
@@ -1048,7 +1088,7 @@ export const useSim = create<SimState>((set, get) => ({
         if (st.sound) audio.speak(tr.linhas[lineIndex].texto);
       }
 
-      const terminou = elapsed > (tr.linhas[tr.linhas.length - 1]?.t ?? 0) + (st.demo ? 3.5 : 5.5);
+      const terminou = elapsed > (tr.linhas[tr.linhas.length - 1]?.t ?? 0) + (st.demo ? 1.6 : 2.4);
       playback = { ...playback, elapsed, lineIndex, wordProgress, spokenLines, playing: !terminou };
       if (terminou) {
         audio.chamadaEmCurso = false;

@@ -20,6 +20,7 @@ import {
   Gamepad2,
   Ban,
   UserRound,
+  ChevronsRight,
 } from 'lucide-react';
 import { ETAPAS_ANALISE, useSim } from '../sim/store';
 import { ETAPAS, PRIORIDADE_COLOR, STATUS_COLOR, STATUS_LABEL, hhmmss, indiceEtapa } from '../data/incidents';
@@ -27,7 +28,7 @@ import { AGENT_STATUS_COLOR, AGENT_STATUS_LABEL } from '../data/agents';
 import { CHANNEL_BY_ID } from '../data/communications';
 import { TRANSCRIPT_BY_ID } from '../data/transcripts';
 import { distanciaSimuladaKm } from '../data/locations';
-import type { Incident } from '../types';
+import type { FluxoEtapa, Incident } from '../types';
 import VerificacaoPanel from './VerificacaoPanel';
 
 export default function IncidentPanel() {
@@ -131,6 +132,7 @@ export default function IncidentPanel() {
 
         {/* ---------------- corpo da etapa ---------------- */}
         <div data-bloco className="space-y-3">
+          <BotaoPular etapa={etapa} />
           {etapa === 'analisando_ocorrencia' && <AnalisandoOcorrencia />}
           {etapa === 'comunicacao' && <PainelComunicacao inc={inc} />}
           {etapa === 'transcricao' && <Transcricao inc={inc} />}
@@ -913,5 +915,22 @@ function Mini({ rotulo, valor }: { rotulo: string; valor: string }) {
       <div className="hud-label">{rotulo}</div>
       <div className="num truncate text-[11px] text-white">{valor}</div>
     </div>
+  );
+}
+
+/** Atalho para quem já entendeu a chamada e quer chegar logo na verificação. */
+function BotaoPular({ etapa }: { etapa: FluxoEtapa }) {
+  const pular = useSim((s) => s.pularParaVerificacao);
+  const mostra =
+    etapa === 'comunicacao' || etapa === 'transcricao' || etapa === 'processando' || etapa === 'resultado';
+  if (!mostra) return null;
+  return (
+    <button
+      onClick={pular}
+      className="num flex w-full items-center justify-center gap-1.5 border border-[rgba(140,170,205,0.28)] px-3 py-2 text-[9.5px] tracking-[0.22em] text-[var(--color-fog)] uppercase transition hover:border-[rgba(46,166,255,0.5)] hover:text-white"
+    >
+      Pular para a verificação
+      <ChevronsRight size={13} />
+    </button>
   );
 }

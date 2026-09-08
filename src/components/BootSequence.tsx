@@ -91,8 +91,20 @@ export default function BootSequence({ onComplete }: { onComplete: () => void })
     const el = root.current;
     if (!el) return;
 
+    let atalho = () => {};
     const ctx = gsap.context(() => {
+      // a abertura mantém toda a coreografia, só que num passo mais vivo
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+      tl.timeScale(1.8);
+
+      // clicar ou apertar qualquer tecla corre o resto da abertura
+      const correr = () => tl.timeScale(6);
+      window.addEventListener('pointerdown', correr, { once: true });
+      window.addEventListener('keydown', correr, { once: true });
+      atalho = () => {
+        window.removeEventListener('pointerdown', correr);
+        window.removeEventListener('keydown', correr);
+      };
 
       // 1. tela preta → partículas
       tl.set('.boot-particles', { opacity: 0 })
@@ -192,7 +204,10 @@ export default function BootSequence({ onComplete }: { onComplete: () => void })
         );
     }, el);
 
-    return () => ctx.revert();
+    return () => {
+      atalho();
+      ctx.revert();
+    };
   }, [onComplete]);
 
   return (

@@ -108,7 +108,7 @@ export default function MissionOverlay() {
     tl.to('.mis-briefing', { opacity: 0, filter: 'blur(14px)', y: -18, duration: 0.7, ease: 'power2.in' })
       .to('.mis-veu', { opacity: 0, duration: 0.7 }, 0)
       .fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.9, ease: 'power2.out' }, 0.1);
-    g.intro(3.4);
+    g.intro(2.0);
   };
 
   /* ---------- laço do HUD (fora do React para não re-renderizar) ---------- */
@@ -238,7 +238,7 @@ export default function MissionOverlay() {
   /* o título dá lugar ao objetivo permanente, discreto, ao fim da abertura */
   useLayoutEffect(() => {
     if (briefing || !missao.ativa) return;
-    const tw = gsap.fromTo('.hud-objetivo', { opacity: 0 }, { opacity: 1, duration: 0.9, delay: 3.2 });
+    const tw = gsap.fromTo('.hud-objetivo', { opacity: 0 }, { opacity: 1, duration: 0.7, delay: 1.9 });
     return () => {
       tw.kill();
     };

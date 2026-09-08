@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { instanciar } from './modelos';
 import { WORLD } from '../sim/city';
 import type { CityData } from '../sim/city';
 import { districtAt } from '../data/locations';
@@ -146,11 +147,26 @@ export interface CidadeConstruida {
 
 const CELULA = 130;
 
+/**
+ * Quantos prédios do .glb entram na cidade. Cada um custa ~53 mil triângulos,
+ * mas todos são desenhados numa única leva instanciada — o limite existe para
+ * não pesar em máquina fraca, não por causa de draw calls.
+ */
+const QUANTIDADE_MARCOS = 14;
+
 /* ------------------------------------------------------------------ */
 
 export function construirCidade(
   city: CityData,
-  cfg: { fog: number; fogNear: number; fogFar: number; turno?: 'noite' | 'manha'; chuva?: boolean },
+  cfg: {
+    fog: number;
+    fogNear: number;
+    fogFar: number;
+    turno?: 'noite' | 'manha';
+    chuva?: boolean;
+    /** modelo .glb usado como prédio de destaque em algumas quadras */
+    modeloPredio?: THREE.Object3D;
+  },
 ): CidadeConstruida {
   const manha = cfg.turno === 'manha';
   const molhado = !!cfg.chuva;
@@ -376,12 +392,58 @@ export function construirCidade(
   const telhados: THREE.Matrix4[] = [];
   const caixasTopo: THREE.Matrix4[] = [];
 
+  /**
+   * Alguns prédios viram o modelo .glb. São escolhidos entre os mais altos e
+   * espalhados pelo mapa; o resto continua sendo a caixa com shader de fachada,
+   * que é muito mais barata. Todos entram como uma única leva instanciada.
+   */
+  const marcos = new Set<number>();
+  // tamanho natural do modelo, medido uma vez
+  const tamModelo = cfg.modeloPredio
+    ? new THREE.Box3().setFromObject(cfg.modeloPredio).getSize(new THREE.Vector3())
+    : null;
+
+  if (cfg.modeloPredio) {
+    // só quadras de porte médio: esticar o modelo até um arranha-céu o
+    // transformaria numa agulha, porque ele é quase cúbico
+    const candidatos = predios
+      .map((b, i) => ({ i, b }))
+      .filter(({ b }) => b.h > 34 && b.h < 96 && b.w > 22 && b.d > 22);
+    const passo = Math.max(1, Math.floor(candidatos.length / QUANTIDADE_MARCOS));
+    for (let k = 0; k < candidatos.length && marcos.size < QUANTIDADE_MARCOS; k += passo) {
+      marcos.add(candidatos[k].i);
+    }
+  }
+  const matrizesMarco: THREE.Matrix4[] = [];
+
   for (let i = 0; i < predios.length; i++) {
     const b = predios[i];
     const alto = b.h > 44;
     const baixo = b.h < 22;
     // recuo do último pavimento nos prédios altos
     const h = alto ? b.h * 0.86 : b.h;
+
+    if (marcos.has(i) && tamModelo) {
+      // a planta acompanha a quadra; a altura acompanha o prédio, mas nunca
+      // estica mais que o dobro da proporção natural do modelo
+      const kx = b.w / tamModelo.x;
+      const kz = b.d / tamModelo.z;
+      const natural = tamModelo.y * Math.min(kx, kz);
+      const alturaAlvo = Math.max(natural * 0.9, Math.min(b.h, natural * 2));
+      const mm = new THREE.Matrix4();
+      mm.makeRotationY(Math.floor(rng() * 4) * (Math.PI / 2));
+      mm.scale(new THREE.Vector3(kx, alturaAlvo / tamModelo.y, kz));
+      mm.setPosition(b.x, ALTURA_CALCADA, b.z);
+      matrizesMarco.push(mm);
+      // a caixa correspondente sai de cena, mas o colisor continua valendo
+      m4.makeScale(0.001, 0.001, 0.001);
+      m4.setPosition(b.x, -900, b.z);
+      malha.setMatrixAt(i, m4);
+      sementes[i] = 0;
+      malha.setColorAt(i, cor.set(0x000000));
+      registrar(b.x, b.z, b.w / 2 + 2.2, b.d / 2 + 2.2);
+      continue;
+    }
 
     m4.makeScale(b.w, h, b.d);
     m4.setPosition(b.x, ALTURA_CALCADA, b.z);
@@ -416,6 +478,31 @@ export function construirCidade(
   if (malha.instanceColor) malha.instanceColor.needsUpdate = true;
   malha.frustumCulled = false;
   grupo.add(malha);
+
+  // os prédios de destaque entram todos de uma vez, instanciados por peça
+  if (cfg.modeloPredio && matrizesMarco.length) {
+    const marcosGrupo = instanciar(cfg.modeloPredio, matrizesMarco);
+    // o modelo não tem janela acesa: à noite ele sumiria no escuro, então as
+    // superfícies ganham um brilho próprio fraco, no tom do resto da cidade
+    const vistos = new Set<THREE.Material>();
+    marcosGrupo.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const original = m.material as THREE.MeshStandardMaterial;
+      if (vistos.has(original)) return;
+      const copia = original.clone();
+      copia.emissive = new THREE.Color(manha ? 0x101418 : 0x2a3548);
+      copia.emissiveIntensity = manha ? 0.1 : 0.32;
+      copia.roughness = Math.min(1, (copia.roughness ?? 0.8) * (molhado ? 0.6 : 1));
+      materiais.push(copia);
+      vistos.add(original);
+      marcosGrupo.traverse((o2) => {
+        const m2 = o2 as THREE.Mesh;
+        if (m2.isMesh && m2.material === original) m2.material = copia;
+      });
+    });
+    grupo.add(marcosGrupo);
+  }
 
   const matConcreto = new THREE.MeshStandardMaterial({ color: 0x3b4453, roughness: 0.9, metalness: 0.04 });
   const matTelha = new THREE.MeshStandardMaterial({ color: 0x55403c, roughness: 0.95, metalness: 0 });

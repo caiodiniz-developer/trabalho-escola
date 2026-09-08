@@ -93,3 +93,42 @@ export function prepararModelos() {
   if (ric) ric(iniciar);
   else window.setTimeout(iniciar, 2500);
 }
+
+/**
+ * Transforma um modelo em InstancedMesh: uma por par geometria+material, com a
+ * transformação local de cada peça já embutida. O número de draw calls passa a
+ * depender só de quantas peças o modelo tem, não de quantas cópias há na cena.
+ */
+export function instanciar(raiz: THREE.Object3D, matrizes: THREE.Matrix4[]): THREE.Group {
+  const grupo = new THREE.Group();
+  if (!matrizes.length) return grupo;
+
+  raiz.updateWorldMatrix(true, true);
+  const inversa = new THREE.Matrix4().copy(raiz.matrixWorld).invert();
+  const local = new THREE.Matrix4();
+  const final = new THREE.Matrix4();
+
+  raiz.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    const materiais = Array.isArray(m.material) ? m.material : [m.material];
+
+    // leva a peça para o espaço da raiz do modelo
+    local.copy(inversa).multiply(m.matrixWorld);
+    const geo = m.geometry.clone();
+    geo.applyMatrix4(local);
+
+    const inst = new THREE.InstancedMesh(geo, materiais[0], matrizes.length);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    for (let i = 0; i < matrizes.length; i++) {
+      final.copy(matrizes[i]);
+      inst.setMatrixAt(i, final);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    grupo.add(inst);
+  });
+
+  return grupo;
+}

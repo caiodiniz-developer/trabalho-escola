@@ -214,6 +214,7 @@ export class ChaseGame {
       fogFar: this.chuva ? FOG_LONGE * 0.55 : FOG_LONGE,
       turno: this.turno,
       chuva: this.chuva,
+      modeloPredio: this.modeloPredio,
     });
     this.scene.add(this.cidade.grupo);
 

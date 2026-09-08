@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { ajustar } from './modelos';
 
 export type PerfilVeiculo = 'sedan' | 'cupe' | 'van' | 'hatch';
 
@@ -19,6 +20,14 @@ export interface OpcoesVeiculo {
   escala?: number;
   /** barra de sinalização no teto */
   giroflex?: boolean;
+  /**
+   * Modelo .glb já carregado. Quando vem preenchido, a carroceria e as rodas
+   * desenhadas em código somem e o modelo entra no lugar — as luzes, a
+   * suspensão e o esterço continuam funcionando por cima dele.
+   */
+  modelo?: THREE.Object3D;
+  /** comprimento que o modelo deve ter no mundo do jogo */
+  comprimentoModelo?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,9 +211,12 @@ export class Veiculo {
 
   /* estado visual suavizado */
   private barraSinal: THREE.Group | null = null;
+  private modeloRaiz: THREE.Group | null = null;
   private domoAzul: { mat: THREE.MeshBasicMaterial; luz: THREE.PointLight; cor: THREE.Color } | null = null;
   private domoVermelho: { mat: THREE.MeshBasicMaterial; luz: THREE.PointLight; cor: THREE.Color } | null = null;
   private sinalLigado = false;
+  /** com modelo .glb a barra desenhada em código não aparece — só as luzes */
+  private comModelo = false;
 
   private mergulho = 0;
   private inclinacao = 0;
@@ -326,13 +338,14 @@ export class Veiculo {
       barra.visible = false;
     }
 
+    if (op.modelo) this.usarModelo(op.modelo, op.comprimentoModelo ?? this.comprimento);
     if (op.escala && op.escala !== 1) this.raiz.scale.setScalar(op.escala);
   }
 
   /** Liga/desliga a barra de sinalização. */
   set sinalizacao(v: boolean) {
     this.sinalLigado = v;
-    if (this.barraSinal) this.barraSinal.visible = v;
+    if (this.barraSinal) this.barraSinal.visible = v && !this.comModelo;
     if (!v) {
       if (this.domoAzul) this.domoAzul.luz.intensity = 0;
       if (this.domoVermelho) this.domoVermelho.luz.intensity = 0;
@@ -349,6 +362,38 @@ export class Veiculo {
    * @param aceleracao -1..1 (negativo = freando)
    * @param direcao    -1..1 (esterço)
    */
+  /**
+   * Esconde tudo que era desenhado em código e pendura o modelo na carroceria,
+   * assentado no chão e virado com a frente para -Z, como o resto do jogo.
+   */
+  private usarModelo(modelo: THREE.Object3D, comprimento: number) {
+    this.comModelo = true;
+    for (const o of this.carroceria.children.slice()) o.visible = false;
+    for (const r of this.rodas) r.pivo.visible = false;
+    if (this.barraSinal) this.barraSinal.visible = false;
+    for (const m of this.faroisMesh) m.visible = false;
+    for (const m of this.lanternas) m.visible = false;
+
+    const suporte = new THREE.Group();
+    suporte.add(modelo);
+    ajustar(modelo, 'z', comprimento);
+    // o modelo do Sketchfab aponta a frente para +Z; o jogo anda para -Z
+    suporte.rotation.y = Math.PI;
+    this.carroceria.add(suporte);
+    this.modeloRaiz = suporte;
+
+    // o modelo tem a própria barra no teto; ficamos só com as luzes piscando
+    const alto = new THREE.Box3().setFromObject(suporte).max.y + 0.4;
+    for (const [d, x] of [
+      [this.domoAzul, -1.9],
+      [this.domoVermelho, 1.9],
+    ] as const) {
+      if (!d) continue;
+      this.carroceria.add(d.luz);
+      d.luz.position.set(x, alto, 0.6);
+    }
+  }
+
   atualizar(dt: number, velocidade: number, aceleracao: number, direcao: number) {
     const k = Math.min(1, dt * 7);
 

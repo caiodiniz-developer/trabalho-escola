@@ -48,6 +48,7 @@ export default function MissionOverlay() {
   const estado = useRef<EstadoMissao>(VAZIO);
 
   const [briefing, setBriefing] = useState(true);
+  const [carregando, setCarregando] = useState(false);
   const [distancia, setDistancia] = useState(0);
   const [aviso, setAviso] = useState<{ texto: string; restantes: number; token: number } | null>(null);
   const [vidas, setVidas] = useState(3);
@@ -77,9 +78,20 @@ export default function MissionOverlay() {
   }, [missao.ativa]);
 
   /* ---------- inicia o jogo ---------- */
-  const comecar = () => {
+  const comecar = async () => {
     const el = palco.current;
     if (!el || jogo.current || !inc) return;
+    setCarregando(true);
+
+    // os .glb já costumam estar em cache (baixados no ocioso da central);
+    // se algo falhar, a cena cai no carro e nos prédios desenhados em código
+    const { carregarModelo } = await import('../game/modelos');
+    const [carro, predio] = await Promise.all([
+      carregarModelo('carro').catch(() => undefined),
+      carregarModelo('predio').catch(() => undefined),
+    ]);
+    setCarregando(false);
+    if (!palco.current || jogo.current) return;
 
     const g = new ChaseGame();
     g.mount(el, CITY, inc.pos, {
@@ -98,7 +110,12 @@ export default function MissionOverlay() {
       onFalhar: () => {
         window.setTimeout(() => useSim.getState().concluirMissao(false), 1400);
       },
-    }, missao.tipo, { turno: useSim.getState().turno, chuva: useSim.getState().chuva });
+    }, missao.tipo, {
+      turno: useSim.getState().turno,
+      chuva: useSim.getState().chuva,
+      modeloCarro: carro,
+      modeloPredio: predio,
+    });
     jogo.current = g;
     useSim.getState().atualizarMissao({ fase: 'jogando' });
     if (useSim.getState().sound) void import('../audio/engine').then(({ audio }) => audio.motorLigar());
@@ -310,10 +327,17 @@ export default function MissionOverlay() {
               </div>
 
               <button
-                onClick={comecar}
-                className="mis-btn num group mt-9 border-b border-[rgba(46,166,255,0.5)] px-2 pb-2 text-[13px] font-bold tracking-[0.34em] text-white uppercase transition-colors hover:text-[var(--color-nx-blue)]"
+                onClick={() => void comecar()}
+                disabled={carregando}
+                className="mis-btn num group mt-9 border-b border-[rgba(46,166,255,0.5)] px-2 pb-2 text-[13px] font-bold tracking-[0.34em] text-white uppercase transition-colors hover:text-[var(--color-nx-blue)] disabled:opacity-50"
               >
-                Iniciar<span className="ml-3 inline-block transition-transform group-hover:translate-x-1">→</span>
+                {carregando ? (
+                  'Carregando cenário...'
+                ) : (
+                  <>
+                    Iniciar<span className="ml-3 inline-block transition-transform group-hover:translate-x-1">→</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

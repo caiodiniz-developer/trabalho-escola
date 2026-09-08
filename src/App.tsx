@@ -140,7 +140,12 @@ export default function App() {
     };
   }, [mapaExpandido, bootando]);
 
-  const aoTerminarBoot = useCallback(() => setBootando(false), []);
+  const aoTerminarBoot = useCallback(() => {
+    setBootando(false);
+    // os .glb da missão descem no tempo ocioso, para o jogo não começar
+    // esperando download — o mapa da central não usa nenhum dos dois
+    void import('./game/modelos').then((m) => m.prepararModelos());
+  }, []);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#05070a]">

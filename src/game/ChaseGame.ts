@@ -141,6 +141,8 @@ export class ChaseGame {
   private onFalhar?: () => void;
   private turno: 'noite' | 'manha' = 'noite';
   private chuva = false;
+  private modeloCarro?: THREE.Object3D;
+  private modeloPredio?: THREE.Object3D;
   private gotas: THREE.Points | null = null;
   private matGotas: THREE.ShaderMaterial | null = null;
 
@@ -164,8 +166,15 @@ export class ChaseGame {
     inicio: Vec2,
     cbs: { onEstado?: (e: EstadoMissao) => void; onConcluir?: () => void; onColisao?: (v: number) => void; onFalhar?: () => void },
     modo: MissaoTipo = 'interceptacao',
-    amb: { turno?: 'noite' | 'manha'; chuva?: boolean } = {},
+    amb: {
+      turno?: 'noite' | 'manha';
+      chuva?: boolean;
+      modeloCarro?: THREE.Object3D;
+      modeloPredio?: THREE.Object3D;
+    } = {},
   ) {
+    this.modeloCarro = amb.modeloCarro;
+    this.modeloPredio = amb.modeloPredio;
     this.modo = modo;
     this.turno = amb.turno ?? 'noite';
     this.chuva = !!amb.chuva;
@@ -284,7 +293,15 @@ export class ChaseGame {
 
   /* ---------------------- veículos ---------------------- */
   private montarVeiculos(inicio: Vec2, city: CityData) {
-    this.jogador = new Veiculo({ perfil: 'sedan', corCarroceria: 0x1e4d86, corDetalhe: 0x2ea6ff, farois: true, giroflex: true });
+    this.jogador = new Veiculo({
+      perfil: 'sedan',
+      corCarroceria: 0x1e4d86,
+      corDetalhe: 0x2ea6ff,
+      farois: true,
+      giroflex: true,
+      modelo: this.modeloCarro,
+      comprimentoModelo: 19,
+    });
     this.jogador.sinalizacao = true;
     this.pos.set(inicio.x, inicio.z);
     this.jogador.posicionar(inicio.x, inicio.z);

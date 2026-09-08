@@ -304,7 +304,7 @@ export class NexusCity {
   private followGetter: (() => Vec2 | null) | null = null;
   private frameCbs: FrameCb[] = [];
   private tmpV = new THREE.Vector3();
-  private quality: 'alta' | 'media' = 'alta';
+  private quality: 'alta' | 'media' | 'baixa' = 'alta';
   private ceu?: THREE.Mesh;
   private materiaisChao: THREE.Material[] = [];
   private sol!: THREE.DirectionalLight;
@@ -339,7 +339,7 @@ export class NexusCity {
     const h = container.clientHeight || 1;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 900 ? 1.25 : 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 900 ? 1.15 : 1.5));
     this.renderer.setSize(w, h);
     this.renderer.setClearColor(FOG_COLOR, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -573,7 +573,7 @@ export class NexusCity {
     this.sol = new THREE.DirectionalLight(0x9fb8e4, 2.4);
     this.sol.position.set(620, 700, 420);
     this.sol.castShadow = true;
-    this.sol.shadow.mapSize.set(2048, 2048);
+    this.sol.shadow.mapSize.set(1024, 1024);
     this.sol.shadow.camera.near = 200;
     this.sol.shadow.camera.far = 2600;
     const s = 900;
@@ -1419,6 +1419,10 @@ export class NexusCity {
         this.bloom.enabled = false;
         this.renderer.setPixelRatio(1);
         if (this.particles) this.particles.visible = false;
+      } else if (fps < 18 && this.quality === 'media') {
+        this.quality = 'baixa';
+        this.renderer.shadowMap.enabled = false;
+        if (this.gotas) this.gotas.visible = false;
       }
       this.frameAcc = 0;
       this.frameCount = 0;

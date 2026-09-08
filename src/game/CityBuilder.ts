@@ -482,6 +482,11 @@ export function construirCidade(
   // os prédios de destaque entram todos de uma vez, instanciados por peça
   if (cfg.modeloPredio && matrizesMarco.length) {
     const marcosGrupo = instanciar(cfg.modeloPredio, matrizesMarco);
+    // são 14 cópias de ~53 mil triângulos: passar tudo isso pelo mapa de
+    // sombra dobraria o custo por um ganho visual pequeno num prédio parado
+    marcosGrupo.traverse((o) => {
+      (o as THREE.Mesh).castShadow = false;
+    });
     // o modelo não tem janela acesa: à noite ele sumiria no escuro, então as
     // superfícies ganham um brilho próprio fraco, no tom do resto da cidade
     const vistos = new Set<THREE.Material>();

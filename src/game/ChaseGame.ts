@@ -158,6 +158,12 @@ export class ChaseGame {
   private camAltura = 17;
   private tremor = 0;
 
+  /* qualidade adaptativa: cai um degrau se a máquina não segura o quadro */
+  private qualidade: 'alta' | 'media' | 'baixa' = 'alta';
+  private quadroAnterior = 0;
+  private quadroAcc = 0;
+  private quadros = 0;
+
   private onEstado?: (e: EstadoMissao) => void;
   private onConcluir?: () => void;
   private vTmp = new THREE.Vector3();
@@ -193,7 +199,7 @@ export class ChaseGame {
     const h = container.clientHeight || 1;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 900 ? 1.25 : 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 900 ? 1.15 : 1.5));
     this.renderer.setSize(w, h);
     this.renderer.setClearColor(this.turno === 'manha' ? 0x9fb4cf : FOG, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -283,7 +289,7 @@ export class ChaseGame {
     this.luar = new THREE.DirectionalLight(manha ? 0xffe9c9 : 0xc8dbf7, manha ? 2.6 : 1.95);
     this.luar.position.set(160, 260, 120);
     this.luar.castShadow = true;
-    this.luar.shadow.mapSize.set(2048, 2048);
+    this.luar.shadow.mapSize.set(1024, 1024);
     this.luar.shadow.camera.near = 20;
     this.luar.shadow.camera.far = 620;
     const s = 130;
@@ -555,7 +561,35 @@ export class ChaseGame {
     if (this.iniciado && !this.concluida) this.verificar(dt);
 
     this.composer.render();
+    this.ajustarQualidade();
   };
+
+  /**
+   * Mede o quadro real (sem o clamp do delta) e desliga o que for mais caro
+   * quando a máquina não acompanha: primeiro o bloom e a resolução, depois a
+   * chuva e as sombras. Só desce de degrau, nunca sobe — evita ficar oscilando.
+   */
+  private ajustarQualidade() {
+    const agora = performance.now();
+    if (this.quadroAnterior) this.quadroAcc += (agora - this.quadroAnterior) / 1000;
+    this.quadroAnterior = agora;
+    this.quadros++;
+    if (this.quadroAcc < 4) return;
+
+    const fps = this.quadros / this.quadroAcc;
+    this.quadroAcc = 0;
+    this.quadros = 0;
+
+    if (fps < 30 && this.qualidade === 'alta') {
+      this.qualidade = 'media';
+      this.bloom.enabled = false;
+      this.renderer.setPixelRatio(1);
+    } else if (fps < 20 && this.qualidade === 'media') {
+      this.qualidade = 'baixa';
+      if (this.gotas) this.gotas.visible = false;
+      this.renderer.shadowMap.enabled = false;
+    }
+  }
 
   private moverJogador(dt: number) {
     const e = this.entradaExterna;

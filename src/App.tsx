@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import BootSequence from './components/BootSequence';
 import TopBar from './components/TopBar';
@@ -16,7 +16,6 @@ import LiveFeed from './components/LiveFeed';
 import CommsPanel from './components/CommsPanel';
 import AnalysisPanel from './components/AnalysisPanel';
 import AlertOverlay from './components/AlertOverlay';
-import MissionOverlay from './components/MissionOverlay';
 import Toast from './components/Toast';
 import RelatorioSessao from './components/RelatorioSessao';
 import AjudaAtalhos from './components/AjudaAtalhos';
@@ -25,6 +24,13 @@ import PerfilPessoa from './components/PerfilPessoa';
 import ConflitoPrioridade from './components/ConflitoPrioridade';
 import { BarraAviso, ModalAviso } from './components/Disclaimer';
 import { useSim } from './sim/store';
+
+/**
+ * O minijogo 3D só entra em cena depois que o operador aciona um recurso, e
+ * carrega junto o motor da perseguição, a cidade e o carregador de .glb. Fora
+ * do pacote principal, a central abre bem mais rápido.
+ */
+const MissionOverlay = lazy(() => import('./components/MissionOverlay'));
 import { audio } from './audio/engine';
 import type { NexusCity } from './three/CityScene';
 
@@ -210,7 +216,9 @@ export default function App() {
           <DetailsDrawer />
           <DispatchModal />
           <AlertOverlay />
-          <MissionOverlay />
+          <Suspense fallback={null}>
+            <MissionOverlay />
+          </Suspense>
           <Toast />
           <ModalAviso aberto={avisoAberto} onFechar={() => setAvisoAberto(false)} />
 

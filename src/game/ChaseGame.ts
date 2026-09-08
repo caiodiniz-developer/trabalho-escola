@@ -101,12 +101,17 @@ export class ChaseGame {
   private vel = 0;
   private entradaAcel = 0;
   private entradaDir = 0;
-  private readonly VEL_MAX = 116;
-  private readonly VEL_RE = -42;
-  private readonly ACEL = 62;
-  private readonly FREIO = 132;
-  private readonly ATRITO = 22;
-  private readonly GIRO = 2.15;
+  /*
+   * Números escolhidos para dirigir bem numa cidade de ruas estreitas: a
+   * velocidade de ponta é menor, o carro responde mais rápido e a frente
+   * agarra bem mais do que agarrava.
+   */
+  private readonly VEL_MAX = 92;
+  private readonly VEL_RE = -38;
+  private readonly ACEL = 66;
+  private readonly FREIO = 128;
+  private readonly ATRITO = 26;
+  private readonly GIRO = 2.5;
 
   private teclas = new Set<string>();
   private tempo = 0;
@@ -562,9 +567,12 @@ export class ChaseGame {
 
     // entradas suavizadas: nada de resposta instantânea
     const alvoAcel = acelerar ? 1 : frear || this.freioMao ? -1 : 0;
-    this.entradaAcel += (alvoAcel - this.entradaAcel) * Math.min(1, dt * 6);
+    this.entradaAcel += (alvoAcel - this.entradaAcel) * Math.min(1, dt * 8);
     const alvoDir = (esq ? 1 : 0) + (dirTecla ? -1 : 0);
-    this.entradaDir += (alvoDir - this.entradaDir) * Math.min(1, dt * 8);
+    // soltar a direção volta ao centro mais rápido do que virar: ajuda a
+    // corrigir a trajetória sem ficar serpenteando
+    const voltando = Math.abs(alvoDir) < Math.abs(this.entradaDir);
+    this.entradaDir += (alvoDir - this.entradaDir) * Math.min(1, dt * (voltando ? 16 : 11));
 
     // freio de mão: reduz rápido e deixa a frente mais solta para manobrar
     if (this.freioMao) this.vel -= Math.sign(this.vel) * this.FREIO * 0.5 * dt;
@@ -577,12 +585,13 @@ export class ChaseGame {
 
     // esterço perde eficiência em alta velocidade (sensação de peso)
     const norm = Math.abs(this.vel) / this.VEL_MAX;
-    const eficiencia = Math.min(1, Math.abs(this.vel) / 22) * (1 - norm * 0.24) * (this.freioMao ? 1.55 : 1);
+    const eficiencia = Math.min(1, Math.abs(this.vel) / 14) * (1 - norm * 0.14) * (this.freioMao ? 1.5 : 1);
     this.dir += this.entradaDir * this.GIRO * dt * eficiencia * Math.sign(this.vel || 1);
 
     // a direção do movimento persegue o nariz do carro; quanto menor a
     // aderência, mais ela demora — é isso que dá a sensação de escorregar
-    const aderencia = this.freioMao ? 1.9 : this.chuva ? 4.4 : 6.8;
+    // sem freio de mão o carro praticamente não escorrega; com ele, desliza
+    const aderencia = this.freioMao ? 2.1 : this.chuva ? 7.5 : 12;
     let atraso = this.dir - this.dirVel;
     while (atraso > Math.PI) atraso -= Math.PI * 2;
     while (atraso < -Math.PI) atraso += Math.PI * 2;
@@ -603,7 +612,7 @@ export class ChaseGame {
         const invadeZ = c.hz - Math.abs(nz - c.z);
         if (invadeX < invadeZ) px = c.x + Math.sign(nx - c.x || 1) * c.hx;
         else pz = c.z + Math.sign(nz - c.z || 1) * c.hz;
-        const forte = Math.abs(this.vel) > 44;
+        const forte = Math.abs(this.vel) > 52;
         this.tremor = Math.min(1.4, this.tremor + (forte ? 1.1 : 0.35));
         this.vel *= forte ? 0.28 : 0.62;
 
@@ -679,7 +688,8 @@ export class ChaseGame {
 
   private moverAlvo(dt: number) {
     if (this.modo !== 'interceptacao' && this.modo !== 'escolta') return;
-    const velAlvo = this.modo === 'escolta' ? 62 : 78;
+    // o alvo corre bem abaixo do teto do jogador: alcançar tem que ser possível
+    const velAlvo = this.modo === 'escolta' ? 52 : 66;
     this.progressoAlvo += (velAlvo * dt) / this.comprimentoRota;
     if (this.progressoAlvo >= 1) this.progressoAlvo = 0;
     const p = pointOnRoute(this.rotaAlvo, this.progressoAlvo);

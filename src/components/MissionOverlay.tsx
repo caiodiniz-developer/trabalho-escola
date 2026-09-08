@@ -198,7 +198,7 @@ export default function MissionOverlay() {
         setVidas(e.vidas);
       }
       // o painel fala em km/h: a unidade interna vira algo que o jogador entende
-      const kmh = Math.round(e.velocidade * 1.8);
+      const kmh = Math.round(e.velocidade * 2.1);
       if (refVel.current) refVel.current.textContent = String(kmh);
       const alta = e.giro > 0.9;
       if (refMarcha.current) {

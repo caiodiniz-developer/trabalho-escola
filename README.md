@@ -110,6 +110,10 @@ arrastar com o mouse ou com o dedo.
 | 2 | **Varredura do setor** | a antena gira sozinha pelo radar e acende um sinal de cada vez; clicar nos três para fixá-los e fechar a posição |
 | 3 | **Decodificação** | seis linhas chegam cifradas em ruído; abrir cada uma e depois marcar só as expressões que aparecem no resultado da análise |
 
+Enquanto a chamada roda, o painel oferece **PULAR PARA A VERIFICAÇÃO**: corta o
+áudio e a análise deixando o resultado preenchido, para quem já entendeu a
+ocorrência e quer chegar logo nos minijogos.
+
 São exercícios de interface — nenhum representa técnica real de investigação.
 Servem para deixar claro que a decisão de acionar passa por conferência humana.
 No modo demonstração elas se resolvem sozinhas.
@@ -140,6 +144,11 @@ a abertura, os avisos durante a missão e o encerramento.
 | `C` | troca a câmera (perseguição · capô · aérea) |
 | `L` | liga e desliga a sinalização |
 | `Esc` | abandonar a missão |
+
+O veículo é o modelo **police_car.glb** e catorze quadras da cidade recebem o
+**predio.glb**, os dois em `public/`. Eles descem sozinhos no tempo ocioso,
+depois que a central já está na tela — o mapa não usa nenhum dos dois. Se o
+download falhar, o jogo cai no carro e nos prédios desenhados em código.
 
 O painel do veículo fica no canto inferior direito: **velocímetro em km/h** com
 agulha, **conta-giros** em anel externo (com zona vermelha) e a **marcha
@@ -262,6 +271,17 @@ src/
 
 Para depurar durante a apresentação, o motor fica acessível no console do
 navegador como `window.__sim` (e a cena do mapa como `window.__nexus`).
+
+## Desempenho
+
+O minijogo e o mapa medem o próprio quadro e descem de degrau sozinhos quando a
+máquina não acompanha: primeiro o bloom e a resolução, depois a chuva e as
+sombras. Só descem, nunca sobem, para a imagem não ficar oscilando.
+
+Os catorze prédios do `.glb` entram como uma única leva instanciada — o custo
+de desenho não muda com a quantidade — e ficam fora do mapa de sombra. O código
+do minijogo (motor da perseguição, construção da cidade, carregador de `.glb`)
+só é baixado quando a primeira missão começa.
 
 ## Tecnologias
 

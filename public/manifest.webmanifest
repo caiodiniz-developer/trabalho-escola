@@ -1,0 +1,16 @@
+{
+  "name": "NEXUS — Central de Operações e Inteligência",
+  "short_name": "NEXUS",
+  "description": "Simulação acadêmica de uma central de operações fictícia. Todos os dados são inventados.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#05070a",
+  "theme_color": "#05070a",
+  "icons": [
+    { "src": "./icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

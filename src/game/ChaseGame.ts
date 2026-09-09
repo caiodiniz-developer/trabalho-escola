@@ -21,6 +21,7 @@ import type { Vec2 } from '../types';
 import { construirCidade } from './CityBuilder';
 import type { CidadeConstruida } from './CityBuilder';
 import { Veiculo } from './Vehicle';
+import { Particulas } from './Particulas';
 import type { PerfilVeiculo } from './Vehicle';
 import type { MissaoTipo } from '../data/missions';
 
@@ -148,6 +149,12 @@ export class ChaseGame {
   private chuva = false;
   private modeloCarro?: THREE.Object3D;
   private modeloPredio?: THREE.Object3D;
+  private fumaca!: Particulas;
+  private faiscas!: Particulas;
+  private corFumaca = new THREE.Color(0.62, 0.63, 0.66);
+  private corDano = new THREE.Color(0.16, 0.15, 0.15);
+  private corFaisca = new THREE.Color(1, 0.72, 0.28);
+  private proximaFumaca = 0;
   private gotas: THREE.Points | null = null;
   private matGotas: THREE.ShaderMaterial | null = null;
 
@@ -234,6 +241,9 @@ export class ChaseGame {
     this.montarTrafego(city, inicio);
     this.montarObjetivos(inicio);
     this.montarMarcas();
+    this.fumaca = new Particulas(320, 'fumaca');
+    this.faiscas = new Particulas(160, 'faisca');
+    this.scene.add(this.fumaca.pontos, this.faiscas.pontos);
     if (this.chuva) this.montarChuva();
 
     this.composer = new EffectComposer(this.renderer);
@@ -381,6 +391,64 @@ export class ChaseGame {
       this.marcaIndice = (this.marcaIndice + 1) % this.MAX_MARCAS;
     }
     this.marcas.instanceMatrix.needsUpdate = true;
+
+    // fumaça saindo de baixo das rodas traseiras
+    for (const lado of [-1, 1]) {
+      const ox = cos * 1.5 * lado + sen * 2.4;
+      const oz = -sen * 1.5 * lado + cos * 2.4;
+      this.fumaca.emitir(
+        this.pos.x + ox,
+        0.8,
+        this.pos.y + oz,
+        (Math.random() - 0.5) * 6 + sen * this.vel * 0.05,
+        2 + Math.random() * 2.5,
+        (Math.random() - 0.5) * 6 + cos * this.vel * 0.05,
+        this.corFumaca,
+        2.6,
+        7,
+      );
+    }
+  }
+
+  /** Chuva de faíscas no ponto da batida. */
+  private jorrarFaiscas(x: number, z: number) {
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 14 + Math.random() * 34;
+      this.faiscas.emitir(
+        x,
+        1.6 + Math.random() * 1.6,
+        z,
+        Math.cos(a) * v,
+        6 + Math.random() * 16,
+        Math.sin(a) * v,
+        this.corFaisca,
+        0.9 + Math.random() * 0.8,
+        -0.5,
+      );
+    }
+  }
+
+  /**
+   * Fumaça do capô quando o veículo está por um fio. Comunica o perigo sem
+   * precisar de texto na tela.
+   */
+  private fumegarDano(t: number) {
+    if (this.vidas > 1 || this.falhou || t < this.proximaFumaca) return;
+    this.proximaFumaca = t + 0.06;
+    const sen = Math.sin(this.dir);
+    const cos = Math.cos(this.dir);
+    this.fumaca.emitir(
+      this.pos.x - sen * 6.5 + (Math.random() - 0.5) * 2,
+      3.2,
+      this.pos.y - cos * 6.5 + (Math.random() - 0.5) * 2,
+      (Math.random() - 0.5) * 3,
+      7 + Math.random() * 5,
+      (Math.random() - 0.5) * 3,
+      this.corDano,
+      2.2,
+      6,
+    );
   }
 
   /** Caixa de câmbio fictícia: cinco marchas só para o painel ter vida. */
@@ -552,6 +620,10 @@ export class ChaseGame {
       this.moverAlvo(dt);
     }
     this.moverTrafego(dt);
+    this.fumegarDano(t);
+    // fumaça sobe e se abre; faísca cai e some depressa
+    this.fumaca.atualizar(bruto, 1.4, 1.1, 2.2);
+    this.faiscas.atualizar(bruto, -52, 1.6, 0.62);
     this.jogador.atualizar(bruto, this.vel, this.entradaAcel, this.entradaDir);
     this.alvo.atualizar(bruto, 110, 0.4, 0);
 
@@ -658,6 +730,7 @@ export class ChaseGame {
           this.colisaoToken = Math.random();
           this.onColisao?.(this.vidas);
           this.baterCamera();
+          this.jorrarFaiscas(px, pz);
           if (this.vidas === 0) {
             this.falhou = true;
             this.onFalhar?.();
@@ -1030,6 +1103,8 @@ export class ChaseGame {
         if (x && !x.userData.compartilhado) x.dispose();
       }
     });
+    this.fumaca?.dispose();
+    this.faiscas?.dispose();
     this.cidade?.materiais.forEach((m) => m.dispose());
     this.composer?.dispose?.();
     this.renderer?.dispose();

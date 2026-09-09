@@ -55,6 +55,9 @@ export interface EstadoMissao {
   giro: number;
   /** traseira solta: pneu cantando, marca no chão */
   derrapando: boolean;
+  /** carga do turbo, 0..1, e se ele está sendo usado agora */
+  turbo: number;
+  turboAtivo: boolean;
   freioMao: boolean;
   sinalizacao: boolean;
   modoCamera: number;
@@ -133,6 +136,8 @@ export class ChaseGame {
   private objetivoAtual = new THREE.Vector3();
   private freioMao = false;
   private modoCamera = 0; // 0 perseguição · 1 capô · 2 aérea
+  private turbo = 1;
+  private turboAtivo = false;
   private marcha = 1;
   private giro = 0;
   private derrapando = false;
@@ -180,7 +185,7 @@ export class ChaseGame {
   private onConcluir?: () => void;
   private vTmp = new THREE.Vector3();
 
-  entradaExterna = { acelerar: false, frear: false, esquerda: false, direita: false, freioMao: false };
+  entradaExterna = { acelerar: false, frear: false, esquerda: false, direita: false, freioMao: false, turbo: false };
 
   /* ------------------------------------------------------------------ */
   mount(
@@ -469,6 +474,25 @@ export class ChaseGame {
     }
   }
 
+  /** Labareda curta no escapamento enquanto o turbo está aberto. */
+  private jorrarEscape() {
+    const sen = Math.sin(this.dir);
+    const cos = Math.cos(this.dir);
+    for (const lado of [-1, 1]) {
+      this.faiscas.emitir(
+        this.pos.x + sen * 9 + cos * 1.6 * lado,
+        1.5,
+        this.pos.y + cos * 9 - sen * 1.6 * lado,
+        sen * 26 + (Math.random() - 0.5) * 5,
+        1 + Math.random() * 3,
+        cos * 26 + (Math.random() - 0.5) * 5,
+        this.corFaisca,
+        1.5 + Math.random(),
+        -1.2,
+      );
+    }
+  }
+
   /** Chuva de faíscas no ponto da batida. */
   private jorrarFaiscas(x: number, z: number) {
     for (let i = 0; i < 34; i++) {
@@ -747,13 +771,20 @@ export class ChaseGame {
     const voltando = Math.abs(alvoDir) < Math.abs(this.entradaDir);
     this.entradaDir += (alvoDir - this.entradaDir) * Math.min(1, dt * (voltando ? 16 : 11));
 
+    // turbo: gasta depressa, recarrega devagar, e só entra andando para a frente
+    const pedindoTurbo = (this.lendo('shift') || e.turbo) && this.vel > 6 && this.turbo > 0.02;
+    this.turboAtivo = pedindoTurbo;
+    this.turbo = Math.max(0, Math.min(1, this.turbo + (pedindoTurbo ? -0.42 : 0.14) * dt));
+    const impulso = this.turboAtivo ? 1.75 : 1;
+    const tetoAtual = this.VEL_MAX * (this.turboAtivo ? 1.32 : 1);
+
     // freio de mão: reduz rápido e deixa a frente mais solta para manobrar
     if (this.freioMao) this.vel -= Math.sign(this.vel) * this.FREIO * 0.5 * dt;
-    else if (acelerar) this.vel += this.ACEL * dt;
+    else if (acelerar) this.vel += this.ACEL * impulso * dt;
     else if (frear) this.vel -= this.FREIO * dt;
     else this.vel -= Math.sign(this.vel) * this.ATRITO * dt;
 
-    this.vel = Math.max(this.VEL_RE, Math.min(this.VEL_MAX, this.vel));
+    this.vel = Math.max(this.VEL_RE, Math.min(tetoAtual, this.vel));
     if (Math.abs(this.vel) < 0.5 && !acelerar && !frear) this.vel = 0;
 
     // esterço perde eficiência em alta velocidade (sensação de peso)
@@ -770,6 +801,7 @@ export class ChaseGame {
     while (atraso < -Math.PI) atraso += Math.PI * 2;
     this.dirVel += atraso * Math.min(1, dt * aderencia);
 
+    if (this.turboAtivo) this.jorrarEscape();
     this.derrapando = Math.abs(this.vel) > 24 && Math.abs(atraso) > 0.1;
     if (this.derrapando) this.soltarMarca(this.clock.elapsedTime);
     this.atualizarCambio();
@@ -1068,6 +1100,8 @@ export class ChaseGame {
       marcha: this.marcha,
       giro: this.giro,
       derrapando: this.derrapando,
+      turbo: this.turbo,
+      turboAtivo: this.turboAtivo,
       freioMao: this.freioMao,
       sinalizacao: this.jogador.sinalizacao,
       modoCamera: this.modoCamera,

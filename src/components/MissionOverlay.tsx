@@ -23,6 +23,8 @@ const VAZIO: EstadoMissao = {
   marcha: 1,
   giro: 0,
   derrapando: false,
+  turbo: 1,
+  turboAtivo: false,
   freioMao: false,
   sinalizacao: true,
   modoCamera: 0,
@@ -144,6 +146,8 @@ export default function MissionOverlay() {
   const refAgulha = useRef<SVGLineElement>(null);
   const refMarchaCaixa = useRef<HTMLDivElement>(null);
   const refDerrapa = useRef<HTMLDivElement>(null);
+  const refTurbo = useRef<HTMLDivElement>(null);
+  const refTurboAro = useRef<HTMLDivElement>(null);
   const som = useRef<typeof import('../audio/engine').audio | null>(null);
   const sireneLigada = useRef(false);
   useEffect(() => {
@@ -211,6 +215,14 @@ export default function MissionOverlay() {
         refMarchaCaixa.current.style.borderColor = alta ? 'rgba(255,45,63,0.7)' : 'rgba(140,170,205,0.3)';
       }
       if (refDerrapa.current) refDerrapa.current.style.opacity = e.derrapando ? '1' : '0';
+      if (refTurbo.current) {
+        refTurbo.current.style.height = Math.round(e.turbo * 100) + '%';
+        refTurbo.current.style.background = e.turboAtivo ? '#ff2d3f' : e.turbo > 0.25 ? '#2ea6ff' : '#ffab2e';
+      }
+      if (refTurboAro.current) {
+        refTurboAro.current.style.borderColor = e.turboAtivo ? 'rgba(255,45,63,0.8)' : 'rgba(140,170,205,0.3)';
+        refTurboAro.current.style.boxShadow = e.turboAtivo ? '0 0 18px -4px #ff2d3f' : 'none';
+      }
       if (refAgulha.current) {
         const ang = -220 + Math.min(1, e.aceleracao) * 262;
         refAgulha.current.style.transform = `rotate(${ang}deg)`;
@@ -241,7 +253,7 @@ export default function MissionOverlay() {
       // vinheta reforça a sensação de velocidade sem poluir a tela
       if (refVinheta.current) {
         const v = Math.min(1, e.velocidade / 172);
-        refVinheta.current.style.opacity = String(0.18 + v * 0.42);
+        refVinheta.current.style.opacity = String(0.18 + v * 0.42 + (e.turboAtivo ? 0.16 : 0));
       }
 
       // minimapa a ~12 fps
@@ -334,6 +346,7 @@ export default function MissionOverlay() {
               <div className="mis-teclas mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                 <Tecla t="W A S D" d="conduzir" />
                 <Tecla t="ESPAÇO" d="freio de mão" />
+                <Tecla t="SHIFT" d="turbo" />
                 <Tecla t="C" d="câmera" />
                 <Tecla t="L" d="sinalização" />
                 <Tecla t="ESC" d="sair" />
@@ -417,6 +430,18 @@ export default function MissionOverlay() {
 
           {/* painel do veículo: mostrador, marcha e conta-giros */}
           <div className="pointer-events-none absolute right-7 bottom-[128px] flex items-end gap-2.5 md:bottom-[160px]">
+            {/* turbo */}
+            <div className="mb-2 flex flex-col items-center gap-1">
+              <div className="num text-[7px] tracking-[0.3em] text-[rgba(140,165,195,0.5)] uppercase">Turbo</div>
+              <div
+                ref={refTurboAro}
+                className="flex h-[34px] w-[14px] items-end border border-[rgba(140,170,205,0.3)] bg-[rgba(6,9,14,0.65)] p-[2px] transition-colors duration-150"
+              >
+                <div ref={refTurbo} className="w-full bg-[#2ea6ff] transition-[background] duration-150" style={{ height: '100%' }} />
+              </div>
+              <div className="num text-[7px] tracking-[0.22em] text-[rgba(140,165,195,0.45)] uppercase">Shift</div>
+            </div>
+
             {/* marcha engatada */}
             <div className="mb-2 flex flex-col items-center gap-1">
               <div className="num text-[7px] tracking-[0.3em] text-[rgba(140,165,195,0.5)] uppercase">Marcha</div>

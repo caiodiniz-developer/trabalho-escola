@@ -38,6 +38,13 @@ class NexusAudio {
     pneu: AudioBufferSourceNode;
   } | null = null;
 
+  private sirene: {
+    osc: OscillatorNode;
+    osc2: OscillatorNode;
+    lfo: OscillatorNode;
+    ganho: GainNode;
+  } | null = null;
+
   private vozes: SpeechSynthesisVoice[] = [];
   private vozesProntas = false;
 
@@ -95,6 +102,7 @@ class NexusAudio {
       this.stopBed();
       this.stopVoice();
       this.motorParar();
+      this.sireneDesligar();
     } else {
       this.ensure();
     }
@@ -326,6 +334,70 @@ class NexusAudio {
     m.ganhoPneu.gain.setTargetAtTime(derrapando ? 0.05 : 0, agora, derrapando ? 0.04 : 0.18);
   }
 
+  /* ---------------- sirene ---------------- */
+
+  /**
+   * Sirene de duas vozes: um oscilador principal cuja altura é varrida por um
+   * LFO triangular lento (o "uó-uó" contínuo) e um segundo desafinado por
+   * cima, para o som ter corpo. Passa por um passa-banda para não estourar.
+   */
+  sireneLigar() {
+    if (!this.enabled) return;
+    const ctx = this.ensure();
+    if (!ctx || !this.master || this.sirene) return;
+
+    const ganho = ctx.createGain();
+    ganho.gain.value = 0;
+    const banda = ctx.createBiquadFilter();
+    banda.type = 'bandpass';
+    banda.frequency.value = 1100;
+    banda.Q.value = 0.9;
+    banda.connect(ganho).connect(this.master);
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 700;
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'square';
+    osc2.frequency.value = 700;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.22;
+    osc.connect(banda);
+    osc2.connect(g2).connect(banda);
+
+    // a varredura de altura: é ela que faz o desenho da sirene
+    const lfo = ctx.createOscillator();
+    lfo.type = 'triangle';
+    lfo.frequency.value = 0.62;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 330;
+    lfo.connect(lfoG);
+    lfoG.connect(osc.frequency);
+    lfoG.connect(osc2.frequency);
+
+    osc.start();
+    osc2.start();
+    lfo.start();
+    this.sirene = { osc, osc2, lfo, ganho };
+    ganho.gain.setTargetAtTime(0.055, ctx.currentTime, 0.25);
+  }
+
+  sireneDesligar() {
+    const s = this.sirene;
+    if (!s || !this.ctx) return;
+    this.sirene = null;
+    s.ganho.gain.setTargetAtTime(0, this.ctx.currentTime, 0.18);
+    setTimeout(() => {
+      try {
+        s.osc.stop();
+        s.osc2.stop();
+        s.lfo.stop();
+      } catch {
+        /* já parou */
+      }
+    }, 500);
+  }
+
   motorParar() {
     const m = this.motor;
     if (!m || !this.ctx) return;
@@ -454,3 +526,8 @@ class NexusAudio {
 }
 
 export const audio = new NexusAudio();
+
+/** Acesso pelo console do navegador, como o __sim — útil para depurar o som. */
+if (typeof window !== 'undefined') {
+  (window as unknown as { __audio?: NexusAudio }).__audio = audio;
+}

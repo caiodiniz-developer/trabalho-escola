@@ -144,6 +144,7 @@ export default function MissionOverlay() {
   const refMarchaCaixa = useRef<HTMLDivElement>(null);
   const refDerrapa = useRef<HTMLDivElement>(null);
   const som = useRef<typeof import('../audio/engine').audio | null>(null);
+  const sireneLigada = useRef(false);
   useEffect(() => {
     void import('../audio/engine').then((m) => {
       som.current = m.audio;
@@ -226,7 +227,15 @@ export default function MissionOverlay() {
         refGiroArco.current.style.strokeDashoffset = String(c * (1 - e.giro * 0.745));
         refGiroArco.current.style.stroke = alta ? '#ff2d3f' : cor;
       }
-      if (sound) som.current?.motorAtualizar(e.giro, e.marcha, e.aceleracao, e.derrapando);
+      if (sound) {
+        som.current?.motorAtualizar(e.giro, e.marcha, e.aceleracao, e.derrapando);
+        // a sirene acompanha a barra de sinalização, ligada no L
+        if (e.sinalizacao !== sireneLigada.current) {
+          sireneLigada.current = e.sinalizacao;
+          if (e.sinalizacao) som.current?.sireneLigar();
+          else som.current?.sireneDesligar();
+        }
+      }
 
       // vinheta reforça a sensação de velocidade sem poluir a tela
       if (refVinheta.current) {
@@ -265,7 +274,10 @@ export default function MissionOverlay() {
     return () => {
       jogo.current?.dispose();
       jogo.current = null;
-      void import('../audio/engine').then(({ audio }) => audio.motorParar());
+      void import('../audio/engine').then(({ audio }) => {
+        audio.motorParar();
+        audio.sireneDesligar();
+      });
     };
   }, []);
 

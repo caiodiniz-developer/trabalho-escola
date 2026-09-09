@@ -74,6 +74,10 @@ interface Ambiente {
   comprimento: number;
   progresso: number;
   velocidade: number;
+  /** velocidade de cruzeiro, para voltar a ela depois de encostar */
+  velocidadeBase: number;
+  /** 0 = na pista, 1 = encostado no meio-fio dando passagem */
+  desvio: number;
 }
 
 export class ChaseGame {
@@ -567,12 +571,15 @@ export class ChaseGame {
         escala: 0.92 + Math.random() * 0.16,
       });
       this.scene.add(veiculo.raiz);
+      const vBase = 34 + Math.random() * 26;
       this.ambientes.push({
         veiculo,
         rota,
         comprimento: Math.max(1, routeLength(rota)),
         progresso: Math.random(),
-        velocidade: 34 + Math.random() * 26,
+        velocidade: vBase,
+        velocidadeBase: vBase,
+        desvio: 0,
       });
     }
   }
@@ -913,15 +920,35 @@ export class ChaseGame {
     }
   }
 
+  /**
+   * Trânsito. Quando a viatura chega perto com a sinalização ligada, o carro
+   * civil encosta no meio-fio e reduz — é o detalhe que faz a rua parecer viva
+   * em vez de um carrossel de carros indiferentes.
+   */
   private moverTrafego(dt: number) {
+    const sirene = this.jogador?.sinalizacao ?? false;
     for (const a of this.ambientes) {
-      a.progresso += (a.velocidade * dt) / a.comprimento;
-      if (a.progresso >= 1) a.progresso = 0;
       const p = pointOnRoute(a.rota, a.progresso);
       const p2 = pointOnRoute(a.rota, Math.min(1, a.progresso + 0.004));
-      a.veiculo.raiz.position.set(p.x, 0, p.z);
+
+      // dá passagem se a viatura estiver perto, com sinalização e vindo rápido
+      const dxJ = p.x - this.pos.x;
+      const dzJ = p.z - this.pos.y;
+      const perto = Math.hypot(dxJ, dzJ) < 130;
+      const cede = sirene && perto && Math.abs(this.vel) > 18;
+      a.desvio += ((cede ? 1 : 0) - a.desvio) * Math.min(1, dt * 1.6);
+      a.velocidade = a.velocidadeBase * (1 - a.desvio * 0.72);
+
+      a.progresso += (a.velocidade * dt) / a.comprimento;
+      if (a.progresso >= 1) a.progresso = 0;
+
       const dx = p2.x - p.x;
       const dz = p2.z - p.z;
+      // encosta para a direita da própria trajetória
+      const n = Math.hypot(dx, dz) || 1;
+      const lx = (-dz / n) * a.desvio * 5.4;
+      const lz = (dx / n) * a.desvio * 5.4;
+      a.veiculo.raiz.position.set(p.x + lx, 0, p.z + lz);
       if (dx || dz) {
         const ang = Math.atan2(-dx, -dz);
         const atual = a.veiculo.raiz.rotation.y;
@@ -930,7 +957,7 @@ export class ChaseGame {
         while (delta < -Math.PI) delta += Math.PI * 2;
         a.veiculo.raiz.rotation.y = atual + delta * Math.min(1, dt * 5);
       }
-      a.veiculo.atualizar(dt, a.velocidade, 0.2, 0);
+      a.veiculo.atualizar(dt, a.velocidade, a.desvio > 0.05 ? -0.45 : 0.2, 0);
     }
   }
 

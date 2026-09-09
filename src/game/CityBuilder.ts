@@ -148,11 +148,23 @@ export interface CidadeConstruida {
 const CELULA = 130;
 
 /**
- * Quantos prédios do .glb entram na cidade. Cada um custa ~53 mil triângulos,
- * mas todos são desenhados numa única leva instanciada — o limite existe para
- * não pesar em máquina fraca, não por causa de draw calls.
+ * Fração das quadras aptas que recebe o prédio do .glb. O resto continua sendo
+ * a caixa com shader de fachada, muito mais barata — a mistura é de propósito,
+ * porque uma cidade só com o mesmo modelo fica repetitiva.
  */
-const QUANTIDADE_MARCOS = 14;
+const PROPORCAO_MARCOS = 0.5;
+
+/**
+ * Teto de cópias, ajustado ao aparelho. Cada prédio são ~53 mil triângulos:
+ * espalhar noventa deles pela cidade derruba um notebook simples, mesmo com as
+ * cópias instanciadas e recortadas por região.
+ */
+function tetoMarcos() {
+  const nucleos = navigator.hardwareConcurrency ?? 4;
+  const memoria = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+  if (window.innerWidth < 900 || nucleos <= 4 || memoria <= 4) return 22;
+  return nucleos >= 8 && memoria >= 8 ? 48 : 34;
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -404,17 +416,19 @@ export function construirCidade(
     : null;
 
   if (cfg.modeloPredio) {
-    // só quadras de porte médio: esticar o modelo até um arranha-céu o
-    // transformaria numa agulha, porque ele é quase cúbico
+    // fora os arranha-céus: o modelo é quase cúbico e, esticado até 195 de
+    // altura, viraria uma agulha
     const candidatos = predios
       .map((b, i) => ({ i, b }))
-      .filter(({ b }) => b.h > 34 && b.h < 96 && b.w > 22 && b.d > 22);
-    const passo = Math.max(1, Math.floor(candidatos.length / QUANTIDADE_MARCOS));
-    for (let k = 0; k < candidatos.length && marcos.size < QUANTIDADE_MARCOS; k += passo) {
-      marcos.add(candidatos[k].i);
+      .filter(({ b }) => b.h > 18 && b.h < 110 && b.w > 16 && b.d > 16);
+    const alvo = Math.min(tetoMarcos(), Math.round(candidatos.length * PROPORCAO_MARCOS));
+    const passo = candidatos.length / Math.max(1, alvo);
+    for (let k = 0; marcos.size < alvo && Math.floor(k) < candidatos.length; k += passo) {
+      marcos.add(candidatos[Math.floor(k)].i);
     }
   }
   const matrizesMarco: THREE.Matrix4[] = [];
+  const coresMarco: THREE.Color[] = [];
 
   for (let i = 0; i < predios.length; i++) {
     const b = predios[i];
@@ -435,6 +449,14 @@ export function construirCidade(
       mm.scale(new THREE.Vector3(kx, alturaAlvo / tamModelo.y, kz));
       mm.setPosition(b.x, ALTURA_CALCADA, b.z);
       matrizesMarco.push(mm);
+      // variação de tom e de brilho por cópia, dentro da paleta da cidade
+      coresMarco.push(
+        new THREE.Color().setHSL(
+          0.56 + (rng() - 0.5) * 0.09,
+          0.05 + rng() * 0.13,
+          manha ? 0.58 + rng() * 0.18 : 0.28 + rng() * 0.16,
+        ),
+      );
       // a caixa correspondente sai de cena, mas o colisor continua valendo
       m4.makeScale(0.001, 0.001, 0.001);
       m4.setPosition(b.x, -900, b.z);
@@ -481,7 +503,7 @@ export function construirCidade(
 
   // os prédios de destaque entram todos de uma vez, instanciados por peça
   if (cfg.modeloPredio && matrizesMarco.length) {
-    const marcosGrupo = instanciar(cfg.modeloPredio, matrizesMarco);
+    const marcosGrupo = instanciar(cfg.modeloPredio, matrizesMarco, { cores: coresMarco, ladoRegiao: 600 });
     // são 14 cópias de ~53 mil triângulos: passar tudo isso pelo mapa de
     // sombra dobraria o custo por um ganho visual pequeno num prédio parado
     marcosGrupo.traverse((o) => {
@@ -497,7 +519,7 @@ export function construirCidade(
       if (vistos.has(original)) return;
       const copia = original.clone();
       copia.emissive = new THREE.Color(manha ? 0x101418 : 0x2a3548);
-      copia.emissiveIntensity = manha ? 0.1 : 0.32;
+      copia.emissiveIntensity = manha ? 0.08 : 0.22;
       copia.roughness = Math.min(1, (copia.roughness ?? 0.8) * (molhado ? 0.6 : 1));
       materiais.push(copia);
       vistos.add(original);

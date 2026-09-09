@@ -1,7 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import gsap from 'gsap';
-import { Check, AudioWaveform, Radar as RadarIcon, Binary, ShieldCheck } from 'lucide-react';
+import {
+  Check,
+  AudioWaveform,
+  Radar as RadarIcon,
+  Binary,
+  ShieldCheck,
+  Fingerprint,
+  ListOrdered,
+} from 'lucide-react';
 import { useSim } from '../sim/store';
 import { TERMOS_OBSERVADOS_FICTICIOS } from '../data/transcripts';
 
@@ -12,17 +20,70 @@ import { TERMOS_OBSERVADOS_FICTICIOS } from '../data/transcripts';
  * Abre em tela cheia, no centro: os exercícios precisam de espaço para o
  * operador arrastar. São exercícios de interface — nenhum representa técnica
  * real de investigação: existem para mostrar que a decisão não é automática.
+ *
+ * São cinco exercícios no catálogo e cada ocorrência sorteia três. Com uma
+ * ocorrência nova a cada dez segundos, repetir sempre os mesmos cansaria.
  */
-const ETAPAS = [
-  { icone: AudioWaveform, titulo: 'Sintonia do canal', dica: 'Alinhe a onda captada com a onda de referência' },
-  { icone: RadarIcon, titulo: 'Varredura do setor', dica: 'Clique em cada sinal que a antena acender no radar' },
-  { icone: Binary, titulo: 'Decodificação', dica: 'Abra as linhas e marque as expressões que a análise destacou' },
+const CATALOGO = [
+  {
+    id: 'sintonia',
+    icone: AudioWaveform,
+    titulo: 'Sintonia do canal',
+    dica: 'Alinhe a onda captada com a onda de referência',
+    Jogo: Osciloscopio,
+  },
+  {
+    id: 'varredura',
+    icone: RadarIcon,
+    titulo: 'Varredura do setor',
+    dica: 'Clique em cada sinal que a antena acender no radar',
+    Jogo: Triangulacao,
+  },
+  {
+    id: 'decodificacao',
+    icone: Binary,
+    titulo: 'Decodificação',
+    dica: 'Abra as linhas e marque as expressões que a análise destacou',
+    Jogo: Decodificacao,
+  },
+  {
+    id: 'assinatura',
+    icone: Fingerprint,
+    titulo: 'Conferência de assinatura',
+    dica: 'Ache, entre os quatro canais, o que repete a onda de referência',
+    Jogo: Assinatura,
+  },
+  {
+    id: 'sequencia',
+    icone: ListOrdered,
+    titulo: 'Ordem dos canais',
+    dica: 'Repita a ordem em que os canais acenderam',
+    Jogo: Sequencia,
+  },
 ];
+
+/** Sorteio estável: a mesma ocorrência sempre cai nos mesmos três exercícios. */
+function sortearEtapas(semente: string) {
+  let h = 2166136261;
+  for (let i = 0; i < semente.length; i++) {
+    h ^= semente.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const resto = [...CATALOGO];
+  const escolhidos: typeof CATALOGO = [];
+  while (escolhidos.length < 3 && resto.length) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    const i = Math.abs(h) % resto.length;
+    escolhidos.push(resto.splice(i, 1)[0]);
+  }
+  return escolhidos;
+}
 
 export default function VerificacaoPanel() {
   const fluxo = useSim((s) => s.fluxo);
   const concluir = useSim((s) => s.concluirMinijogo);
   const atual = Math.min(fluxo.minijogoAtual, 2);
+  const etapas = useMemo(() => sortearEtapas(fluxo.incidentId ?? 'nx'), [fluxo.incidentId]);
   const root = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -53,7 +114,9 @@ export default function VerificacaoPanel() {
     return () => ctx.revert();
   }, [atual]);
 
-  const Icone = ETAPAS[atual].icone;
+  const etapa = etapas[atual];
+  const Icone = etapa.icone;
+  const Jogo = etapa.Jogo;
 
   return createPortal(
     <div ref={root} className="fixed inset-0 z-[140] grid place-items-center p-3 sm:p-6">
@@ -100,17 +163,15 @@ export default function VerificacaoPanel() {
             <Icone size={19} className="mt-[2px] shrink-0 text-[var(--color-nx-blue)]" />
             <div className="min-w-0">
               <div className="num text-[14px] font-bold tracking-[0.16em] text-white uppercase sm:text-[15px]">
-                {ETAPAS[atual].titulo}
+                {etapa.titulo}
               </div>
               <div className="num mt-1 text-[10.5px] leading-relaxed tracking-[0.08em] text-[var(--color-fog)] uppercase">
-                {ETAPAS[atual].dica}
+                {etapa.dica}
               </div>
             </div>
           </div>
 
-          {atual === 0 && <Osciloscopio onOk={() => concluir(0)} />}
-          {atual === 1 && <Triangulacao onOk={() => concluir(1)} />}
-          {atual === 2 && <Decodificacao onOk={() => concluir(2)} />}
+          <Jogo key={etapa.id} onOk={() => concluir(atual)} />
         </div>
 
         <footer className="num shrink-0 border-t border-[var(--hud-line)] px-4 py-2.5 text-[9px] leading-relaxed tracking-[0.16em] text-[var(--color-fog)] uppercase sm:px-5">
@@ -587,6 +648,222 @@ function Decodificacao({ onOk }: { onOk: () => void }) {
 }
 
 
+
+/* ------------------------------------------------------------------ */
+/* 4 — ASSINATURA: achar, entre quatro, a onda igual à de referência    */
+/* ------------------------------------------------------------------ */
+
+/** Desenha uma onda a partir de três harmônicos — sempre o mesmo traço. */
+function tracarOnda(h: number[], largura: number, altura: number) {
+  const pts: string[] = [];
+  for (let x = 0; x <= largura; x += 3) {
+    const u = (x / largura) * Math.PI * 4;
+    const y =
+      altura / 2 -
+      (Math.sin(u * h[0]) * 0.5 + Math.sin(u * h[1] + 1.1) * 0.3 + Math.sin(u * h[2] + 2.2) * 0.2) * altura * 0.34;
+    pts.push(`${x === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+function Assinatura({ onOk }: { onOk: () => void }) {
+  const [errado, setErrado] = useState<number | null>(null);
+  const [certo, setCerto] = useState<number | null>(null);
+  const feito = useRef(false);
+
+  const { opcoes, correta } = useMemo(() => {
+    const base = [1 + Math.random() * 1.6, 2 + Math.random() * 2, 3 + Math.random() * 2.4];
+    const correta = Math.floor(Math.random() * 4);
+    const opcoes = [0, 1, 2, 3].map((i) =>
+      i === correta
+        ? base
+        : // as iscas mudam bastante, para dar para ver a diferença de longe
+          base.map((v, k) => v + (k === 0 ? 0.9 + Math.random() * 0.8 : (Math.random() - 0.5) * 2.4)),
+    );
+    return { opcoes, correta };
+  }, []);
+
+  const escolher = (i: number) => {
+    if (feito.current) return;
+    if (i !== correta) {
+      setErrado(i);
+      window.setTimeout(() => setErrado(null), 480);
+      return;
+    }
+    feito.current = true;
+    setCerto(i);
+    window.setTimeout(onOk, 620);
+  };
+
+  return (
+    <div>
+      <div className="num mb-1.5 text-[8.5px] tracking-[0.2em] text-[var(--color-nx-blue)] uppercase">
+        Assinatura de referência
+      </div>
+      <svg
+        viewBox="0 0 300 56"
+        className="w-full border border-[rgba(46,166,255,0.4)]"
+        style={{ background: 'rgba(46,166,255,0.06)' }}
+      >
+        <path d={tracarOnda(opcoes[correta], 300, 56)} fill="none" stroke="#2ea6ff" strokeWidth="1.6" />
+      </svg>
+
+      <div className="num mt-3 mb-1.5 text-[8.5px] tracking-[0.2em] text-[var(--color-fog)] uppercase">
+        Canais captados — clique no que bate com a referência
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {opcoes.map((h, i) => {
+          const ok = certo === i;
+          const ruim = errado === i;
+          const cor = ok ? '#26e08a' : ruim ? '#ff2d3f' : '#9aa9ba';
+          return (
+            <button
+              key={i}
+              onClick={() => escolher(i)}
+              className="border p-1.5 transition-colors"
+              style={{
+                borderColor: ok ? '#26e08a' : ruim ? '#ff2d3f' : 'var(--hud-line)',
+                background: ok ? 'rgba(38,224,138,0.08)' : ruim ? 'rgba(255,45,63,0.08)' : 'rgba(0,0,0,0.3)',
+              }}
+            >
+              <div className="num mb-1 text-left text-[8px] tracking-[0.18em] uppercase" style={{ color: cor }}>
+                Canal {String(11 + i * 4).padStart(2, '0')}
+                {ok ? ' · confere' : ruim ? ' · não bate' : ''}
+              </div>
+              <svg viewBox="0 0 300 56" className="w-full">
+                <path d={tracarOnda(h, 300, 56)} fill="none" stroke={cor} strokeWidth="1.6" />
+              </svg>
+            </button>
+          );
+        })}
+      </div>
+
+      <Barra
+        valor={certo != null ? 100 : 0}
+        cor="#26e08a"
+        rotulo={certo != null ? 'assinatura confirmada' : 'compare o desenho das quatro ondas'}
+      />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 5 — SEQUÊNCIA: repetir a ordem em que os canais acenderam            */
+/* ------------------------------------------------------------------ */
+const CANAIS_SEQ = [
+  { nome: 'ALFA', cor: '#2ea6ff' },
+  { nome: 'BRAVO', cor: '#26e08a' },
+  { nome: 'CHARLIE', cor: '#ffab2e' },
+  { nome: 'DELTA', cor: '#a86bff' },
+];
+
+function Sequencia({ onOk }: { onOk: () => void }) {
+  const ordem = useMemo(() => Array.from({ length: 4 }, () => Math.floor(Math.random() * 4)), []);
+  const [aceso, setAceso] = useState(-1);
+  const [tocando, setTocando] = useState(true);
+  const [digitado, setDigitado] = useState<number[]>([]);
+  const [erro, setErro] = useState(false);
+  const feito = useRef(false);
+  const timers = useRef<number[]>([]);
+
+  const tocar = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    setTocando(true);
+    setDigitado([]);
+    setAceso(-1);
+    ordem.forEach((c, i) => {
+      timers.current.push(window.setTimeout(() => setAceso(c), 500 + i * 760));
+      timers.current.push(window.setTimeout(() => setAceso(-1), 500 + i * 760 + 480));
+    });
+    timers.current.push(window.setTimeout(() => setTocando(false), 500 + ordem.length * 760));
+  };
+
+  useEffect(() => {
+    tocar();
+    return () => timers.current.forEach((t) => window.clearTimeout(t));
+    // a sequência é sorteada uma vez e não muda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const apertar = (c: number) => {
+    if (tocando || feito.current) return;
+    const novos = [...digitado, c];
+    if (ordem[novos.length - 1] !== c) {
+      // errou: pisca e repete a sequência, sem punição nenhuma
+      setErro(true);
+      window.setTimeout(() => {
+        setErro(false);
+        tocar();
+      }, 700);
+      return;
+    }
+    setDigitado(novos);
+    if (novos.length === ordem.length) {
+      feito.current = true;
+      window.setTimeout(onOk, 600);
+    }
+  };
+
+  return (
+    <div>
+      <div className="num mb-2 text-[9px] tracking-[0.18em] uppercase" style={{ color: tocando ? '#ffab2e' : 'var(--color-fog)' }}>
+        {tocando ? 'ouvindo a chamada — observe a ordem' : erro ? 'ordem incorreta — repetindo' : 'agora repita a ordem'}
+      </div>
+
+      <div className="grid grid-cols-4 gap-2">
+        {CANAIS_SEQ.map((c, i) => {
+          const ligado = aceso === i;
+          return (
+            <button
+              key={c.nome}
+              onClick={() => apertar(i)}
+              disabled={tocando}
+              className="grid h-[84px] place-items-center border transition-all duration-150 disabled:cursor-default sm:h-[104px]"
+              style={{
+                borderColor: ligado ? c.cor : 'var(--hud-line)',
+                background: ligado ? `${c.cor}2e` : 'rgba(0,0,0,0.3)',
+                boxShadow: ligado ? `0 0 26px -4px ${c.cor}` : 'none',
+              }}
+            >
+              <span
+                className="num text-[10px] tracking-[0.16em] uppercase transition-colors"
+                style={{ color: ligado ? c.cor : 'var(--color-fog)' }}
+              >
+                {c.nome}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2.5 flex items-center gap-2">
+        <div className="flex flex-1 gap-1.5">
+          {ordem.map((_, i) => (
+            <span
+              key={i}
+              className="h-[3px] flex-1 transition-colors duration-200"
+              style={{ background: i < digitado.length ? '#26e08a' : 'rgba(255,255,255,0.12)' }}
+            />
+          ))}
+        </div>
+        <button
+          onClick={tocar}
+          disabled={tocando}
+          className="num border border-[var(--hud-line)] px-2 py-1 text-[8.5px] tracking-[0.18em] text-[var(--color-fog)] uppercase transition hover:text-white disabled:opacity-40"
+        >
+          Ouvir de novo
+        </button>
+      </div>
+
+      <Barra
+        valor={(digitado.length / ordem.length) * 100}
+        cor={erro ? '#ff2d3f' : '#26e08a'}
+        rotulo={`${digitado.length} de ${ordem.length} canais na ordem`}
+      />
+    </div>
+  );
+}
 /* ------------------------------------------------------------------ */
 function Barra({ valor, cor, rotulo }: { valor: number; cor: string; rotulo: string }) {
   return (

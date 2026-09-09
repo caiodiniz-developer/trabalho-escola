@@ -800,6 +800,7 @@ function Desfecho({
   };
 
   const cor = sucesso ? '#26e08a' : '#ffab2e';
+  const nota = calcularNota(estado.tempo, estado.vidas);
   const minutos = Math.floor(estado.tempo / 60);
   const segundos = Math.floor(estado.tempo % 60);
 
@@ -838,11 +839,40 @@ function Desfecho({
           </p>
 
           {sucesso && (
-            <div className="mt-9 flex items-start justify-center gap-10">
-              <Stat rotulo="Tempo" valor={`${minutos}:${String(segundos).padStart(2, '0')}`} />
-              <Stat rotulo="Aproximação" valor={`${Math.round(estado.progresso * 100)}%`} />
-              <Stat rotulo="Resultado" valor={def.resultado} />
-            </div>
+            <>
+              {/* nota da missão */}
+              <div className="mt-8 flex items-center justify-center gap-5">
+                <div
+                  className="grid h-[84px] w-[84px] place-items-center border-2"
+                  style={{ borderColor: nota.cor, boxShadow: `0 0 40px -10px ${nota.cor}` }}
+                >
+                  <span
+                    className="num text-[46px] leading-none font-bold"
+                    style={{ color: nota.cor, textShadow: `0 0 28px ${nota.cor}66` }}
+                  >
+                    {nota.letra}
+                  </span>
+                </div>
+                <div className="text-left">
+                  <div className="num text-[9px] tracking-[0.3em] text-[rgba(140,165,195,0.55)] uppercase">
+                    Desempenho
+                  </div>
+                  <div className="num text-[26px] leading-tight font-light text-white tabular-nums">
+                    {nota.pontos}
+                    <span className="text-[13px] text-[rgba(140,165,195,0.6)]"> / 100</span>
+                  </div>
+                  <div className="num mt-1 text-[10px] tracking-[0.16em] text-[var(--color-fog)] uppercase">
+                    {minutos}:{String(segundos).padStart(2, '0')} · {nota.batidas === 0 ? 'sem batidas' : nota.batidas === 1 ? '1 batida' : `${nota.batidas} batidas`}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-8 flex items-start justify-center gap-10">
+                <Stat rotulo="Tempo" valor={`${minutos}:${String(segundos).padStart(2, '0')}`} />
+                <Stat rotulo="Aproximação" valor={`${Math.round(estado.progresso * 100)}%`} />
+                <Stat rotulo="Resultado" valor={def.resultado} />
+              </div>
+            </>
           )}
 
           <button
@@ -905,4 +935,19 @@ function Toque({
       {icone}
     </button>
   );
+}
+
+/**
+ * Nota da missão: parte de 100, desconta o tempo acima do previsto e cada
+ * batida. É narrativa, não mede nada de verdade — existe para fechar a
+ * partida com um resultado e alimentar o quadro de recordes.
+ */
+export function calcularNota(tempo: number, vidas: number) {
+  const PREVISTO = 70; // segundos de referência
+  const batidas = Math.max(0, 3 - vidas);
+  const atraso = Math.max(0, tempo - PREVISTO);
+  const pontos = Math.max(0, Math.round(100 - atraso * 0.8 - batidas * 18));
+  const letra = pontos >= 85 ? 'S' : pontos >= 70 ? 'A' : pontos >= 52 ? 'B' : pontos >= 34 ? 'C' : 'D';
+  const cor = pontos >= 85 ? '#26e08a' : pontos >= 52 ? '#2ea6ff' : pontos >= 34 ? '#ffab2e' : '#ff2d3f';
+  return { pontos, letra, cor, batidas };
 }

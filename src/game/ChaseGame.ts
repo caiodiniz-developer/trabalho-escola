@@ -22,6 +22,7 @@ import { construirCidade } from './CityBuilder';
 import type { CidadeConstruida } from './CityBuilder';
 import { Veiculo } from './Vehicle';
 import { Particulas } from './Particulas';
+import { Policial } from './Policial';
 import type { PerfilVeiculo } from './Vehicle';
 import type { MissaoTipo } from '../data/missions';
 
@@ -149,6 +150,10 @@ export class ChaseGame {
   private chuva = false;
   private modeloCarro?: THREE.Object3D;
   private modeloPredio?: THREE.Object3D;
+  private policial: Policial | null = null;
+  /** ponto da porta do motorista, calculado uma vez na montagem */
+  private porta = new THREE.Vector3();
+  private inicioCaminhada = new THREE.Vector3();
   private fumaca!: Particulas;
   private faiscas!: Particulas;
   private corFumaca = new THREE.Color(0.62, 0.63, 0.66);
@@ -241,6 +246,7 @@ export class ChaseGame {
     this.montarTrafego(city, inicio);
     this.montarObjetivos(inicio);
     this.montarMarcas();
+    this.montarPolicial(inicio);
     this.fumaca = new Particulas(320, 'fumaca');
     this.faiscas = new Particulas(160, 'faisca');
     this.scene.add(this.fumaca.pontos, this.faiscas.pontos);
@@ -410,6 +416,59 @@ export class ChaseGame {
     }
   }
 
+  /**
+   * Coloca o policial ao lado do carro, junto com os dois pontos que a
+   * abertura usa: onde ele começa a andar e onde fica a porta do motorista.
+   *
+   * O carro anda para -Z quando dir = 0, então o lado esquerdo (onde fica a
+   * porta) é (-cos, 0, +sen) em relação ao mundo.
+   */
+  private montarPolicial(inicio: Vec2) {
+    const cos = Math.cos(this.dir);
+    const sen = Math.sin(this.dir);
+    this.porta.set(inicio.x - cos * 5.2, 0, inicio.z + sen * 5.2);
+    this.inicioCaminhada.set(inicio.x - cos * 15, 0, inicio.z + sen * 15);
+
+    // o modelo tem 1,8 de altura na própria escala; aqui o carro tem 19 de
+    // comprimento para uns 4,5 m de verdade, então o metro vale ~4,2
+    const p = new Policial(4.2);
+    p.raiz.position.copy(this.inicioCaminhada);
+    p.olharPara(this.porta.x, this.porta.z);
+    this.scene.add(p.raiz);
+    this.policial = p;
+  }
+
+  /**
+   * A abertura conta uma cena: o policial chega, abre a porta e entra. Depois
+   * ele some (está dentro do carro) e o jogo começa.
+   */
+  private encenarPolicial(p: number, t: number) {
+    const pol = this.policial;
+    if (!pol) return;
+
+    pol.raiz.visible = p < 0.9;
+    if (p < 0.5) {
+      // caminha até a porta
+      const k = p / 0.5;
+      pol.raiz.position.lerpVectors(this.inicioCaminhada, this.porta, k);
+      pol.olharPara(this.porta.x, this.porta.z);
+      pol.andar(t);
+    } else if (p < 0.68) {
+      // vira para o carro e estende o braço para a maçaneta
+      pol.raiz.position.copy(this.porta);
+      pol.olharPara(this.pos.x, this.pos.y);
+      pol.abrirPorta((p - 0.5) / 0.18);
+    } else if (p < 0.9) {
+      // entra: senta enquanto desliza para dentro
+      const k = (p - 0.68) / 0.22;
+      pol.raiz.position.lerpVectors(this.porta, new THREE.Vector3(this.pos.x, 0, this.pos.y), k * 0.75);
+      pol.sentar(k);
+      pol.raiz.visible = k < 0.95;
+    } else {
+      pol.raiz.visible = false;
+    }
+  }
+
   /** Chuva de faíscas no ponto da batida. */
   private jorrarFaiscas(x: number, z: number) {
     for (let i = 0; i < 34; i++) {
@@ -563,17 +622,23 @@ export class ChaseGame {
     const suave = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; // power2.inOut
     const forte = 1 - Math.pow(1 - p, 3); // power3.out
 
-    const ang = Math.PI * 0.85 * (1 - suave);
-    const raio = 96 + (44 - 96) * forte;
-    const alt = 44 + (16 - 44) * suave;
-    const fov = 70 + (58 - 70) * suave;
+    this.encenarPolicial(p, (performance.now() - this.introInicio) / 1000);
 
-    this.camera.position.set(
-      this.pos.x + Math.sin(ang) * raio,
-      alt,
-      this.pos.y + Math.cos(ang) * raio,
-    );
-    this.camera.lookAt(this.pos.x, 4.5, this.pos.y);
+    // a câmera orbita o ponto médio entre o policial e o carro enquanto ele
+    // caminha, e vai fechando no carro conforme ele entra — assim os dois ficam
+    // no quadro em vez de a câmera olhar para o vazio
+    const foco = this.policial && this.policial.raiz.visible ? this.policial.raiz.position : null;
+    const fecha = Math.min(1, Math.max(0, (p - 0.62) / 0.38));
+    const cx = foco ? (foco.x + this.pos.x) / 2 + (this.pos.x - (foco.x + this.pos.x) / 2) * fecha : this.pos.x;
+    const cz = foco ? (foco.z + this.pos.y) / 2 + (this.pos.y - (foco.z + this.pos.y) / 2) * fecha : this.pos.y;
+
+    const ang = Math.PI * 0.8 * (1 - suave);
+    const raio = 34 + (44 - 34) * forte;
+    const alt = 11 + (16 - 11) * suave;
+    const fov = 60 + (58 - 60) * suave;
+
+    this.camera.position.set(cx + Math.sin(ang) * raio, alt, cz + Math.cos(ang) * raio);
+    this.camera.lookAt(cx, 3.4 + 1.1 * suave, cz);
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
 
@@ -588,6 +653,8 @@ export class ChaseGame {
 
   /* ---------------------- entrada ---------------------- */
   private aoPressionar = (e: KeyboardEvent) => {
+    // qualquer tecla corre o resto da abertura para quem já viu a cena
+    if (this.introAtiva) this.introInicio = Math.min(this.introInicio, performance.now() - this.introDuracao * 900);
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     if (k === 'l') this.jogador.sinalizacao = !this.jogador.sinalizacao;
@@ -1103,6 +1170,7 @@ export class ChaseGame {
         if (x && !x.userData.compartilhado) x.dispose();
       }
     });
+    this.policial?.dispose();
     this.fumaca?.dispose();
     this.faiscas?.dispose();
     this.cidade?.materiais.forEach((m) => m.dispose());

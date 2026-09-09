@@ -125,7 +125,8 @@ export default function MissionOverlay() {
     tl.to('.mis-briefing', { opacity: 0, filter: 'blur(14px)', y: -18, duration: 0.7, ease: 'power2.in' })
       .to('.mis-veu', { opacity: 0, duration: 0.7 }, 0)
       .fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.9, ease: 'power2.out' }, 0.1);
-    g.intro(2.0);
+    // a abertura conta a cena do policial entrando no carro
+    g.intro(4.4);
   };
 
   /* ---------- laço do HUD (fora do React para não re-renderizar) ---------- */

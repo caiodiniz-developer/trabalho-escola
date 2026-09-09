@@ -104,11 +104,17 @@ O sistema não deixa acionar um recurso direto: a central exige três conferênc
 manuais. Elas abrem num **painel no centro da tela**, grande o bastante para
 arrastar com o mouse ou com o dedo.
 
-| # | Verificação | O que fazer |
-|---|---|---|
-| 1 | **Sintonia do canal** | um osciloscópio mostra a onda captada sobre uma onda de referência; ajustar frequência e fase até as duas coincidirem e a trava chegar a 100% |
-| 2 | **Varredura do setor** | a antena gira sozinha pelo radar e acende um sinal de cada vez; clicar nos três para fixá-los e fechar a posição |
-| 3 | **Decodificação** | seis linhas chegam cifradas em ruído; abrir cada uma e depois marcar só as expressões que aparecem no resultado da análise |
+São **cinco exercícios no catálogo** e cada ocorrência sorteia três — o sorteio é
+estável, então a mesma ocorrência sempre cai nos mesmos. Com uma ocorrência nova
+a cada dez segundos, repetir sempre os mesmos três cansava rápido.
+
+| Verificação | O que fazer |
+|---|---|
+| **Sintonia do canal** | um osciloscópio mostra a onda captada sobre uma onda de referência; ajustar frequência e fase até as duas coincidirem e a trava chegar a 100% |
+| **Varredura do setor** | a antena gira sozinha pelo radar e acende um sinal de cada vez; clicar nos três para fixá-los e fechar a posição |
+| **Decodificação** | seis linhas chegam cifradas em ruído; abrir cada uma e depois marcar só as expressões que aparecem no resultado da análise |
+| **Conferência de assinatura** | uma onda de referência e quatro canais captados; achar o que repete o desenho |
+| **Ordem dos canais** | quatro canais acendem numa ordem e o operador repete; errar não pune, a sequência toca de novo, e dá para ouvir quantas vezes quiser |
 
 Enquanto a chamada roda, o painel oferece **PULAR PARA A VERIFICAÇÃO**: corta o
 áudio e a análise deixando o resultado preenchido, para quem já entendeu a
@@ -167,8 +173,12 @@ se encerra sem sucesso.
 No celular aparecem botões de toque. O HUD traz só o essencial: integridade,
 objetivo, distância em metros, minimapa e o marcador do alvo.
 
-A cidade do jogo tem calçadas, canteiros, faixas de pedestre, semáforos, postes
-com poça de luz, árvores e **pedestres caminhando** pelas calçadas, no ritmo de quem anda a pé — todos
+A cidade do jogo mistura dois tipos de prédio: metade das quadras aptas recebe o
+modelo **predio.glb**, com sacada, grade e janela de verdade, e o resto continua
+sendo a caixa com shader de fachada. Cada cópia sai com um tom sorteado, para
+não parecerem clones. Tem ainda calçadas, canteiros, faixas de pedestre,
+semáforos, postes com poça de luz, árvores e **pedestres caminhando** pelas
+calçadas, no ritmo de quem anda a pé — todos
 figurantes fictícios, sem nome e sem qualquer relação com pessoas reais.
 
 Nada disso representa perseguição, abordagem, prisão ou procedimento real — são
@@ -278,10 +288,13 @@ O minijogo e o mapa medem o próprio quadro e descem de degrau sozinhos quando a
 máquina não acompanha: primeiro o bloom e a resolução, depois a chuva e as
 sombras. Só descem, nunca sobem, para a imagem não ficar oscilando.
 
-Os catorze prédios do `.glb` entram como uma única leva instanciada — o custo
-de desenho não muda com a quantidade — e ficam fora do mapa de sombra. O código
-do minijogo (motor da perseguição, construção da cidade, carregador de `.glb`)
-só é baixado quando a primeira missão começa.
+Os prédios do `.glb` entram instanciados, com as peças fundidas por material e
+repartidos em regiões de 600 do mapa — assim o que está fora da tela nem é
+desenhado — e ficam fora do mapa de sombra. A quantidade se ajusta ao aparelho
+(22, 34 ou 48 cópias) olhando núcleos, memória e largura de tela.
+
+O código do minijogo (motor da perseguição, construção da cidade, carregador de
+`.glb`) só é baixado quando a primeira missão começa.
 
 ## Tecnologias
 

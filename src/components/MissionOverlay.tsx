@@ -25,6 +25,7 @@ const VAZIO: EstadoMissao = {
   derrapando: false,
   turbo: 1,
   turboAtivo: false,
+  pausado: false,
   freioMao: false,
   sinalizacao: true,
   modoCamera: 0,
@@ -51,6 +52,7 @@ export default function MissionOverlay() {
 
   const [briefing, setBriefing] = useState(true);
   const [carregando, setCarregando] = useState(false);
+  const [pausado, setPausado] = useState(false);
   const [distancia, setDistancia] = useState(0);
   const [aviso, setAviso] = useState<{ texto: string; restantes: number; token: number } | null>(null);
   const [vidas, setVidas] = useState(3);
@@ -150,6 +152,7 @@ export default function MissionOverlay() {
   const refTurboAro = useRef<HTMLDivElement>(null);
   const som = useRef<typeof import('../audio/engine').audio | null>(null);
   const sireneLigada = useRef(false);
+  const pausadoRef = useRef(false);
   useEffect(() => {
     void import('../audio/engine').then((m) => {
       som.current = m.audio;
@@ -213,6 +216,14 @@ export default function MissionOverlay() {
       }
       if (refMarchaCaixa.current) {
         refMarchaCaixa.current.style.borderColor = alta ? 'rgba(255,45,63,0.7)' : 'rgba(140,170,205,0.3)';
+      }
+      if (e.pausado !== pausadoRef.current) {
+        pausadoRef.current = e.pausado;
+        setPausado(e.pausado);
+        if (sound) {
+          if (e.pausado) som.current?.sireneDesligar();
+          else if (e.sinalizacao) som.current?.sireneLigar();
+        }
       }
       if (refDerrapa.current) refDerrapa.current.style.opacity = e.derrapando ? '1' : '0';
       if (refTurbo.current) {
@@ -347,6 +358,7 @@ export default function MissionOverlay() {
                 <Tecla t="W A S D" d="conduzir" />
                 <Tecla t="ESPAÇO" d="freio de mão" />
                 <Tecla t="SHIFT" d="turbo" />
+                <Tecla t="P" d="pausa" />
                 <Tecla t="C" d="câmera" />
                 <Tecla t="L" d="sinalização" />
                 <Tecla t="ESC" d="sair" />
@@ -399,6 +411,39 @@ export default function MissionOverlay() {
           </div>
 
           {aviso && <AvisoColisao aviso={aviso} />}
+
+          {pausado && (
+            <div className="pointer-events-auto absolute inset-0 z-20 grid place-items-center bg-[rgba(4,6,10,0.72)] backdrop-blur-[2px]">
+              <div className="text-center">
+                <div className="num text-[10px] tracking-[0.42em] text-[rgba(140,165,195,0.6)] uppercase">
+                  Missão {def.numero}
+                </div>
+                <h2 className="mt-3 font-[var(--font-display)] text-[54px] leading-none font-bold tracking-[0.18em] text-white">
+                  PAUSADO
+                </h2>
+                <div className="mt-8 flex flex-col items-center gap-3">
+                  <button
+                    onClick={() => jogo.current?.alternarPausa(false)}
+                    className="num border-b border-[rgba(46,166,255,0.6)] px-3 pb-1.5 text-[13px] font-bold tracking-[0.3em] text-white uppercase transition-colors hover:text-[var(--color-nx-blue)]"
+                  >
+                    Continuar
+                  </button>
+                  <button
+                    onClick={() => {
+                      jogo.current?.alternarPausa(false);
+                      concluir(false);
+                    }}
+                    className="num border-b border-[rgba(255,45,63,0.5)] px-3 pb-1.5 text-[11px] tracking-[0.28em] text-[var(--color-fog)] uppercase transition-colors hover:text-[var(--color-nx-red)]"
+                  >
+                    Abandonar missão
+                  </button>
+                </div>
+                <div className="num mt-9 text-[9px] tracking-[0.24em] text-[rgba(140,165,195,0.45)] uppercase">
+                  P para voltar ao jogo
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* distância */}
           <div className="pointer-events-none absolute bottom-7 left-8">

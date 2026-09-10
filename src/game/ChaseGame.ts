@@ -58,6 +58,7 @@ export interface EstadoMissao {
   /** carga do turbo, 0..1, e se ele está sendo usado agora */
   turbo: number;
   turboAtivo: boolean;
+  pausado: boolean;
   freioMao: boolean;
   sinalizacao: boolean;
   modoCamera: number;
@@ -140,6 +141,8 @@ export class ChaseGame {
   private objetivoAtual = new THREE.Vector3();
   private freioMao = false;
   private modoCamera = 0; // 0 perseguição · 1 capô · 2 aérea
+  private pausado = false;
+  private pausaInicio = 0;
   private turbo = 1;
   private turboAtivo = false;
   private marcha = 1;
@@ -688,11 +691,32 @@ export class ChaseGame {
     if (this.introAtiva) this.introInicio = Math.min(this.introInicio, performance.now() - this.introDuracao * 900);
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+    if (k === 'p') this.alternarPausa();
     if (k === 'l') this.jogador.sinalizacao = !this.jogador.sinalizacao;
     if (k === 'c') this.modoCamera = (this.modoCamera + 1) % 3;
     this.teclas.add(k);
   };
   private aoSoltar = (e: KeyboardEvent) => this.teclas.delete(e.key.toLowerCase());
+
+  /**
+   * Pausa: o mundo congela mas a cena continua sendo desenhada, então o
+   * cartão de pausa aparece por cima do jogo parado, não de uma tela preta.
+   * As teclas seguradas são soltas para o carro não sair andando na volta.
+   */
+  alternarPausa(v = !this.pausado) {
+    if (v === this.pausado) return this.pausado;
+    this.pausado = v;
+    if (v) {
+      this.teclas.clear();
+      this.pausaInicio = performance.now();
+    } else {
+      // devolve ao relógio da missão exatamente o tempo parado. Compensar
+      // quadro a quadro parecia funcionar, mas o delta é limitado a 55 ms:
+      // abaixo de ~18 fps o relógio saltava para a frente ao despausar.
+      this.inicioReal += performance.now() - this.pausaInicio;
+    }
+    return this.pausado;
+  }
   private lendo(...nomes: string[]) {
     return nomes.some((n) => this.teclas.has(n));
   }
@@ -711,6 +735,14 @@ export class ChaseGame {
       this.gotas.position.set(this.camera.position.x, 0, this.camera.position.z);
     }
     this.atualizarIntro();
+
+    if (this.pausado) {
+      // o relógio da missão fica parado; a cena segue sendo desenhada, então o
+      // cartão de pausa aparece sobre o jogo congelado, não sobre tela preta
+      this.composer.render();
+      if (this.iniciado && !this.concluida) this.verificar(0);
+      return;
+    }
 
     if (this.iniciado && !this.concluida) {
       this.tempo = (performance.now() - this.inicioReal) / 1000;
@@ -1129,6 +1161,7 @@ export class ChaseGame {
       derrapando: this.derrapando,
       turbo: this.turbo,
       turboAtivo: this.turboAtivo,
+      pausado: this.pausado,
       freioMao: this.freioMao,
       sinalizacao: this.jogador.sinalizacao,
       modoCamera: this.modoCamera,

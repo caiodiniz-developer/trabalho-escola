@@ -62,23 +62,7 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [bootando]);
 
-  /* ---------- áudio: navegadores só liberam som após um gesto ---------- */
-  useEffect(() => {
-    if (bootando) return;
-    audio.prepararVozes();
-    const ligar = () => {
-      const s = useSim.getState();
-      if (!s.sound) s.toggleSound(); // pode ser desligado a qualquer momento no rail
-      remover();
-    };
-    const remover = () => {
-      window.removeEventListener('pointerdown', ligar);
-      window.removeEventListener('keydown', ligar);
-    };
-    window.addEventListener('pointerdown', ligar);
-    window.addEventListener('keydown', ligar);
-    return remover;
-  }, [bootando]);
+  /* ---------- a simulação roda em silêncio: nada de áudio é iniciado ---------- */
 
   /* ---------- ESC fecha o que estiver aberto ---------- */
   useEffect(() => {

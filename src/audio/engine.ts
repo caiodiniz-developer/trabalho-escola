@@ -7,7 +7,13 @@
  *  - Todo som é SINTETIZADO na hora pela Web Audio API (osciladores + ruído),
  *    ou lido por síntese de voz do próprio navegador a partir de textos
  *    fictícios definidos em /data/transcripts.ts.
+ *
+ * SILÊNCIO TOTAL: a simulação foi para uma apresentação sem som nenhum, então
+ * SOM_LIGADO está desligado. A chave corta o áudio na raiz — nenhum contexto é
+ * criado e nenhuma fala é disparada — e todas as chamadas espalhadas pelo
+ * projeto viram operações vazias. Basta virar a chave para o som voltar.
  */
+const SOM_LIGADO = false;
 
 type Ctx = AudioContext & { __nexus?: boolean };
 
@@ -53,6 +59,7 @@ class NexusAudio {
    * evento `voiceschanged`, a primeira fala sai sem voz em português.
    */
   prepararVozes() {
+    if (!SOM_LIGADO) return;
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
     const carregar = () => {
       const v = window.speechSynthesis.getVoices();
@@ -76,6 +83,7 @@ class NexusAudio {
   }
 
   private ensure(): Ctx | null {
+    if (!SOM_LIGADO) return null;
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AC = window.AudioContext || (window as any).webkitAudioContext;
@@ -97,7 +105,7 @@ class NexusAudio {
   }
 
   setEnabled(v: boolean) {
-    this.enabled = v;
+    this.enabled = SOM_LIGADO && v;
     if (!v) {
       this.stopBed();
       this.stopVoice();
@@ -441,6 +449,10 @@ class NexusAudio {
    * vozes disponíveis, cai para um mumble sintetizado com envelope de sílabas.
    */
   speak(texto: string, onEnd?: () => void, opts: { grave?: boolean; pitch?: number; rate?: number } = {}) {
+    if (!SOM_LIGADO) {
+      onEnd?.();
+      return;
+    }
     if (!this.enabled) {
       onEnd?.();
       return;
@@ -481,6 +493,7 @@ class NexusAudio {
    * início e fim de missão). Texto fictício, sintetizado pelo navegador.
    */
   narrar(texto: string, opts: { comBip?: boolean } = {}) {
+    if (!SOM_LIGADO) return;
     // durante uma comunicação simulada só se ouve a chamada: a central cala
     if (!this.enabled || this.chamadaEmCurso) return;
     if (opts.comBip !== false) {
